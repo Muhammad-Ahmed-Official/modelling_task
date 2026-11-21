@@ -1,0 +1,38 @@
+@inherits LayoutComponentBase
+
+<div class="shell">
+    <aside class="sidebar">
+        <a class="brand" href="">
+            <span class="brand-logo"><Icon Name="atm" Size="26" /></span>
+            <span>
+                <strong>ATM Queue</strong>
+                <small>Queueing lab</small>
+            </span>
+        </a>
+
+        <nav class="nav" aria-label="Main">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <Icon Name="calc" Size="20" />
+                <span>Queueing Model<small>Analytical formulas</small></span>
+            </NavLink>
+            <NavLink class="nav-link" href="simulator">
+                <Icon Name="sim" Size="20" />
+                <span>Simulator<small>Customer-by-customer trace</small></span>
+            </NavLink>
+        </nav>
+
+        <div class="side-foot">
+            <span class="dot"></span> M/M/c · M/G/c · G/G/1
+        </div>
+    </aside>
+
+    <main class="content">
+        @Body
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

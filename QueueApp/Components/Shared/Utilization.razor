@@ -1,0 +1,15 @@
+<div class="util @(Bad ? "bad" : "")">
+    <div class="util-top">
+        <span>@Label <span class="sym">ρ</span></span>
+        <strong>@Ui.Pct(Rho)</strong>
+    </div>
+    <div class="bar"><div style="width:@Ui.Css(Math.Min(Rho, 1) * 100)%"></div></div>
+    <div class="hint">@Caption</div>
+</div>
+
+@code {
+    [Parameter] public double Rho { get; set; }
+    [Parameter] public string Caption { get; set; } = "";
+    [Parameter] public bool Bad { get; set; }
+    [Parameter] public string Label { get; set; } = "Utilization";
+}

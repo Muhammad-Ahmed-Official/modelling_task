@@ -1,0 +1,19 @@
+<div class="metric">
+    <span class="metric-label">@Label <span class="sym">@Symbol</span></span>
+    <span class="metric-value">
+        @Value <small>@Unit</small>
+        @if (!string.IsNullOrEmpty(Alt))
+        {
+            <span class="metric-alt">@Alt</span>
+        }
+    </span>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Symbol { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string Unit { get; set; } = "";
+    /// Optional second line, e.g. the value in the other time units.
+    [Parameter] public string? Alt { get; set; }
+}

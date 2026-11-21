@@ -1,0 +1,15 @@
+<label class="fld grow">
+    <span class="fld-lbl">@Label</span>
+    <input type="number" min="0" step="@Step" inputmode="decimal" placeholder="@Placeholder"
+           class="field @(Invalid ? "invalid" : "")" aria-invalid="@(Invalid ? "true" : null)"
+           value="@Value" @oninput="e => ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
+</label>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Invalid { get; set; }
+    [Parameter] public string Step { get; set; } = "any";
+    [Parameter] public string? Placeholder { get; set; }
+}

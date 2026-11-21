@@ -1,0 +1,103 @@
+@* Small inline line icons (use currentColor) *@
+<svg class="icon @Class" viewBox="0 0 24 24" width="@Size" height="@Size" aria-hidden="true"
+     fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    @switch (Name)
+    {
+        case "atm":
+            <rect x="4" y="2.5" width="16" height="19" rx="2" />
+            <rect x="7" y="5.5" width="10" height="6" rx="1" />
+            <path d="M8 15h1M11.5 15h1M15 15h1M8 18h1M11.5 18h1M14.5 18h2" />
+            break;
+        case "people":
+            <circle cx="9" cy="8" r="3" />
+            <path d="M3.5 20a5.5 5.5 0 0 1 11 0" />
+            <circle cx="17" cy="9" r="2.4" />
+            <path d="M16 13.6a4.6 4.6 0 0 1 5 4.4" />
+            break;
+        case "person":
+            <circle cx="12" cy="7.5" r="3.5" />
+            <path d="M5 21a7 7 0 0 1 14 0" />
+            break;
+        case "calc":
+            <rect x="5" y="2.5" width="14" height="19" rx="2" />
+            <rect x="8" y="5.5" width="8" height="4" rx="0.5" />
+            <path d="M8.5 13.5h1M14.5 13.5h1M8.5 17h1M14.5 17h1M11.5 13.5h1M11.5 17h1" />
+            break;
+        case "sim":
+            <circle cx="12" cy="12" r="9" />
+            <path d="M10 8.5v7l5.5-3.5z" />
+            break;
+        case "play":
+            <path d="M7 4.5v15l12-7.5z" />
+            break;
+        case "pause":
+            <path d="M8 5v14M16 5v14" />
+            break;
+        case "restart":
+            <path d="M4 12a8 8 0 1 0 2.4-5.7" />
+            <path d="M4 4v4.5h4.5" />
+            break;
+        case "flask":
+            <path d="M9 3h6M10 3v6.5L4.6 18.9A1.5 1.5 0 0 0 5.9 21h12.2a1.5 1.5 0 0 0 1.3-2.1L14 9.5V3" />
+            <path d="M7.5 15h9" />
+            break;
+        case "clipboard":
+            <rect x="8" y="2.5" width="8" height="4" rx="1" />
+            <path d="M16 4.5h2a2 2 0 0 1 2 2V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2" />
+            <path d="M9 12h6M9 16h4" />
+            break;
+        case "bars":
+            <path d="M6 20v-6M12 20V5M18 20v-9" />
+            break;
+        case "pulse":
+            <path d="M3 12h4l3-8 4 16 3-8h4" />
+            break;
+        case "refresh":
+            <path d="M20 11a8 8 0 0 0-14.6-4.5M4 3v4h4" />
+            <path d="M4 13a8 8 0 0 0 14.6 4.5M20 21v-4h-4" />
+            break;
+        case "timer":
+            <circle cx="12" cy="13.5" r="7.5" />
+            <path d="M12 10v3.5l2.2 2.2M10 2.5h4" />
+            break;
+        case "hourglass":
+            <path d="M5 22h14M5 2h14" />
+            <path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22" />
+            <path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2" />
+            break;
+        case "clock":
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+            break;
+        case "layers":
+            <path d="m12 2.5 9.5 4.8L12 12 2.5 7.3z" />
+            <path d="m2.5 12 9.5 4.8 9.5-4.8" />
+            <path d="m2.5 16.7 9.5 4.8 9.5-4.8" />
+            break;
+        case "trend":
+            <path d="m3 17 6-6 4 4 8-8" />
+            <path d="M14 7h7v7" />
+            break;
+        case "table":
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M3 9h18M3 15h18M9 3v18" />
+            break;
+        case "scale":
+            <path d="M12 3v18M7 21h10M5 7h14" />
+            <path d="M5 7 2.5 13a3 3 0 0 0 5 0zM19 7l-2.5 6a3 3 0 0 0 5 0z" />
+            break;
+        case "chevron":
+            <path d="m6 15 6-6 6 6" />
+            break;
+        case "check":
+            <circle cx="12" cy="12" r="9" />
+            <path d="m8 12.5 2.8 2.8L16.5 9" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public int Size { get; set; } = 18;
+    [Parameter] public string? Class { get; set; }
+}

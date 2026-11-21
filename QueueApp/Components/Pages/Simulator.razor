@@ -1,0 +1,526 @@
+@page "/simulator"
+@inject SimState S
+
+<PageTitle>ATM Queue Simulator</PageTitle>
+
+<div class="page-head">
+    <h1>ATM Queue Simulator</h1>
+    <p class="sub">Customer-by-customer simulation of M/M/1 and M/M/c queues.</p>
+</div>
+
+<div class="layout">
+    @* ---------- left: inputs ---------- *@
+    <div class="pane">
+        <form @onsubmit="Run" novalidate class="stack">
+            <div class="fld">
+                <span class="fld-lbl">Model</span>
+                <Seg Options="SimState.Models" Value="@S.Model" ValueChanged="ChangeModel" Label="Model" />
+            </div>
+            <div class="top-grid">
+                <div class="fld">
+                    <span class="fld-lbl">Time unit</span>
+                    <Seg Options="QueueForm.OutputUnits" Value="@S.Unit" ValueChanged="v => S.Unit = v" Label="Time unit" />
+                </div>
+                @if (QueueSimulator.Multi(S.Model))
+                {
+                    <NumField Label="Number of ATMs (c)" @bind-Value="S.Servers" Step="1" Invalid="Bad(ServersValue is null)" />
+                }
+            </div>
+
+            @* arrivals *@
+            <fieldset class="card stack-sm">
+                <legend>
+                    <Icon Name="people" />
+                    Customer arrivals <span class="sym">λ</span>
+                    <span class="tag">Poisson lookup</span>
+                </legend>
+                @MarkovFields(S.Arrival, true)
+            </fieldset>
+
+            @* service *@
+            <fieldset class="card stack-sm">
+                <legend>
+                    <Icon Name="atm" />
+                    ATM service <span class="sym">μ</span>
+                    @if (QueueSimulator.MarkovService(S.Model)) { <span class="tag">Exponential</span> }
+                </legend>
+                @if (QueueSimulator.MarkovService(S.Model))
+                {
+                    @MarkovFields(S.Service, false)
+                }
+                else
+                {
+                    @GeneralFields(S.Service, "Service")
+                }
+            </fieldset>
+
+            @* run settings *@
+            <fieldset class="card stack-sm">
+                <legend><Icon Name="sim" /> Run settings</legend>
+                <label class="check">
+                    <input type="checkbox" @bind="S.Round" />
+                    <span>Round times to whole @UnitPlural(S.Unit) <span class="hint">(service ≥ 1)</span></span>
+                </label>
+                <p class="hint">
+                    Customers are generated automatically: the Poisson CDF table grows until its cumulative
+                    probability reaches 0.99999, and one customer is simulated per row (maximum 10 customers). Every run uses new random numbers.
+                </p>
+            </fieldset>
+
+            <div class="actions">
+                <button type="submit" class="btn primary big"><Icon Name="play" /> Run simulation</button>
+                <button type="button" class="btn secondary" @onclick="Reset">Reset</button>
+            </div>
+
+            @if (error is not null)
+            {
+                <p role="alert" class="alert">@error</p>
+            }
+        </form>
+    </div>
+
+    @* ---------- right: results ---------- *@
+    <div class="pane stack">
+        @if (R is not null)
+        {
+            var u = Ui.Short(R.Input.Unit);
+            var multi = R.Input.Servers > 1 && QueueSimulator.Multi(R.Input.Model);
+            var poisson = R.Input.Lambda is not null;
+            var m = R.Sim;
+            var n = R.Customers.Count;
+
+            <section class="card result">
+                <div class="result-head">
+                    <h2>Results</h2>
+                    <span class="ok-chip" role="status">✓ Simulation complete</span>
+                    <span class="badge">@R.ModelName</span>
+                </div>
+
+                <Utilization Rho="m.Utilization" Label="@(multi ? "Utilization per ATM" : "Utilization")"
+                             Caption="@($"ρ = ΣService/(c×T) · {Ui.Int(n)} customers")" />
+
+                @if (R.TheoryRho >= 1)
+                {
+                    <p class="warn-chip">⚠ Theoretical ρ = @Ui.Num(R.TheoryRho) ≥ 1 — in the long run this queue is unstable and keeps growing.</p>
+                }
+                else if (R.TheoryRho >= 0.8)
+                {
+                    <p class="warn-chip">⚠ System is heavily loaded (ρ ≥ 0.8) — small changes in traffic cause long waits.</p>
+                }
+                else
+                {
+                    <p class="hint">✓ System is stable (theoretical ρ = @Ui.Num(R.TheoryRho))</p>
+                }
+
+                <div class="groups">
+                    <div>
+                        <h3>In the waiting line</h3>
+                        <Metric Label="Average queue length" Symbol="Lq" Value="@Ui.Num(m.Lq)" Unit="customers" />
+                        <Metric Label="Average waiting time" Symbol="Wq" Value="@Ui.Num(m.AvgWait)" Unit="@u" />
+                        <Metric Label="Average response time" Value="@Ui.Num(m.AvgResponse)" Unit="@u" />
+                    </div>
+                    <div>
+                        <h3>In the whole system</h3>
+                        <Metric Label="Average # in system" Symbol="L" Value="@Ui.Num(m.L)" Unit="customers" />
+                        <Metric Label="Average turnaround time" Symbol="W" Value="@Ui.Num(m.AvgTurnaround)" Unit="@u" />
+                        <Metric Label="Total simulated time" Symbol="T" Value="@Ui.Smart(m.TotalTime)" Unit="@u" />
+                    </div>
+                    <div>
+                        <h3>Arrivals, service &amp; customers</h3>
+                        <Metric Label="Avg inter-arrival time" Value="@Ui.Num(m.AvgInterArrival)" Unit="@u" />
+                        <Metric Label="Avg service time" Value="@Ui.Num(m.AvgService)" Unit="@u" />
+                        <Metric Label="Customers who waited" Value="@($"{m.Waited} / {n}")" Unit="@($"({Ui.Num(100.0 * m.Waited / n, 1)}%)")" />
+                        <Metric Label="Maximum wait" Value="@Ui.Num(m.MaxWait)" Unit="@u" />
+                        <Metric Label="Maximum queue length" Value="@m.MaxQueue.ToString()" Unit="customers" />
+                    </div>
+                </div>
+
+                @if (multi)
+                {
+                    <div>
+                        <h3>Utilization of each ATM</h3>
+                        <div class="atm-util">
+                            @for (int k = 0; k < m.ServerUtilization.Length; k++)
+                            {
+                                var v = m.ServerUtilization[k];
+                                <div class="atm-util-row">
+                                    <span>ATM @(k + 1)</span>
+                                    <div class="bar"><div style="width:@Ui.Css(Math.Min(v, 1) * 100)%"></div></div>
+                                    <strong>@Ui.Pct(v)</strong>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="insights">
+                    <h3>Insights</h3>
+                    <ul>
+                        <li>Arrivals: @Desc(R.Input, true)</li>
+                        <li>Service: @Desc(R.Input, false)</li>
+                        <li>@m.Waited of @n customers (@Ui.Num(100.0 * m.Waited / n, 1)%) had to wait in the queue</li>
+                        <li>Server utilization: @Ui.Num(m.Utilization * 100, 1)%</li>
+                    </ul>
+                </div>
+
+                <p class="hint">Times in @UnitPlural(R.Input.Unit). Want the steady-state answer? Use the
+                    <a href="">Queueing Model</a> calculator.</p>
+            </section>
+
+            @* ---------- theory vs simulation ---------- *@
+            <section class="card result @(R.TheoryRho >= 1 ? "unstable" : "")">
+                <div class="result-head">
+                    <h2>Theory vs simulation</h2>
+                    <span class="badge">ρ = @Ui.Num(R.TheoryRho)</span>
+                </div>
+                <p class="hint">@(R.TheoryMethod ?? "Steady-state queueing formulas")</p>
+
+                @if (R.Theory is { } t)
+                {
+                    <div class="table-wrap">
+                        <table class="cmp steps">
+                            <thead><tr><th>Measure</th><th class="r">Theory</th><th class="r">Simulated</th><th class="r">Diff</th></tr></thead>
+                            <tbody>
+                                @TRow("ρ", t.Rho, m.Utilization)
+                                @TRow("Lq", t.Lq, m.Lq)
+                                @TRow("L", t.L, m.L)
+                                @TRow($"Wq ({u})", t.Wq, m.AvgWait)
+                                @TRow($"W ({u})", t.W, m.AvgTurnaround)
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="insights">
+                        <ul>
+                            <li>Differences shrink as the number of customers grows; run again to see random variation.</li>
+                            @if (poisson)
+                            {
+                                <li>Theory uses the means the simulation draws from: mean inter-arrival = λ = @Ui.Num(R.Input.Lambda) @u (mean of the Poisson lookup).</li>
+                            }
+                            @if (R.Input.Round)
+                            {
+                                <li>Times were rounded to whole @UnitPlural(R.Input.Unit), which shifts the simulated means slightly.</li>
+                            }
+                        </ul>
+                    </div>
+                }
+                else
+                {
+                    <p class="@(R.TheoryRho >= 1 ? "lead" : "hint")">@R.TheoryNote</p>
+                }
+            </section>
+
+            @* ---------- trace table ---------- *@
+            <details class="card log" open>
+                <summary>Simulation trace table <span class="hint">(@Ui.Int(n) customers, times in @u)</span></summary>
+                <div class="table-wrap">
+                    <table class="cmp log-table trace">
+                        <thead>
+                            <tr>
+                                <th>Cust#</th>
+                                @if (poisson)
+                                {
+                                    <th>Cum prob</th>
+                                    <th>Lookup</th>
+                                    <th>K</th>
+                                }
+                                <th>Inter-arrival</th>
+                                <th>Arrival</th>
+                                <th>Service</th>
+                                <th>Start</th>
+                                <th>End</th>
+                                <th>Turnaround</th>
+                                <th>Wait</th>
+                                <th>Response</th>
+                                @if (multi)
+                                {
+                                    <th>ATM</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in R.Customers)
+                            {
+                                <tr>
+                                    <td class="num">@c.Id</td>
+                                    @if (poisson)
+                                    {
+                                        <td>@Ui.Num(c.Row?.Cum, 5)</td>
+                                        <td class="muted-cell">@Ui.Num(c.Row?.Lookup, 5)</td>
+                                        <td>@c.Row?.K</td>
+                                    }
+                                    <td class="num">@Ui.Smart(c.InterArrival)</td>
+                                    <td>@Ui.Smart(c.Arrival)</td>
+                                    <td>@Ui.Smart(c.Service)</td>
+                                    <td>@Ui.Smart(c.Start)</td>
+                                    <td>@Ui.Smart(c.End)</td>
+                                    <td>@Ui.Smart(c.Turnaround)</td>
+                                    <td class="@(c.Wait > 1e-9 ? "waited" : "")">@Ui.Smart(c.Wait)</td>
+                                    <td>@Ui.Smart(c.Response)</td>
+                                    @if (multi)
+                                    {
+                                        <td>@c.Server</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+
+            @* ---------- gantt chart ---------- *@
+            @Gantt(u, multi)
+        }
+        else
+        {
+            <section class="card result placeholder">
+                <div class="empty">
+                    <Icon Name="sim" Size="44" />
+                    <h2>Results</h2>
+                    <p class="hint">Fill in the inputs and press <strong>Run simulation</strong> (or Enter).</p>
+                    <p class="hint">Supported models: M/M/1 · M/M/c</p>
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    const int MaxAtms = 20, GanttRows = 40;
+
+    static readonly string[] Palette =
+        ["#0ea5e9", "#6366f1", "#22c55e", "#f59e0b", "#a855f7", "#14b8a6", "#ef4444", "#38bdf8", "#ec4899"];
+
+    string? error;
+    SimResult? R => S.Result;
+
+    int? ServersValue => QueueForm.WholeNumber(S.Servers, 1, MaxAtms);
+    int? CustomersValue => QueueForm.WholeNumber(S.Customers, 1, QueueSimulator.MaxCustomers);
+    bool Bad(bool bad) => S.Submitted && bad;
+
+    static string UnitPlural(string unit) => unit + "s";
+
+    void ChangeModel(string model)
+    {
+        S.Model = model;
+        error = null;
+    }
+
+    // ---------- input fragments ----------
+
+    // M: mean time in the page's time unit
+    RenderFragment MarkovFields(SimDist d, bool arrival) => __builder =>
+    {
+        <div class="row-fields">
+            <NumField Label="@($"Mean Time ({Ui.Short(S.Unit)})")"
+                      @bind-Value="d.Value" Invalid="Bad(QueueForm.Positive(d.Value) is null)" />
+        </div>
+    };
+
+    // G: distribution toggle + its parameters
+    RenderFragment GeneralFields(SimDist d, string who) => __builder =>
+    {
+        var (n1, n2) = SimState.GeneralDists[d.Dist];
+        var unit = Ui.Short(S.Unit);
+        <Seg Options="SimState.GeneralLabels.Select(kv => (kv.Key, kv.Value))" Value="@d.Dist"
+             ValueChanged="v => d.Dist = v" Label="@(who + " distribution")" />
+        <div class="row-fields">
+            <NumField Label="@($"{n1} ({unit})")" @bind-Value="d.P1" Invalid="Bad(Num(d.P1) is null)" />
+            @if (n2 is not null)
+            {
+                <NumField Label="@(d.Dist == "gamma" ? $"{n2} ({unit}²)" : $"{n2} ({unit})")" @bind-Value="d.P2"
+                          Invalid="Bad(Num(d.P2) is null)" />
+            }
+        </div>
+        <p class="hint">@(d.Dist switch
+        {
+            "exponential" => "σ² = mean²",
+            "uniform" => "mean = (a+b)/2, σ² = (b−a)²/12",
+            _ => "shape k = mean²/var, scale θ = var/mean",
+        })</p>
+    };
+
+    // ---------- result fragments ----------
+
+    RenderFragment TRow(string label, double? th, double sim) => __builder =>
+    {
+        double? diff = th is { } x && Math.Abs(x) > 1e-12 ? (sim - x) / x * 100 : null;
+        <tr>
+            <td class="sym-cell">@label</td>
+            <td class="num">@Ui.Num(th)</td>
+            <td class="num">@Ui.Num(sim)</td>
+            <td class="num muted-cell">@(diff is { } dd ? (dd >= 0 ? "+" : "") + Ui.Num(dd, 1) + "%" : "–")</td>
+        </tr>
+    };
+
+    RenderFragment Gantt(string u, bool multi) => __builder =>
+    {
+        var rows = R!.Customers.Take(GanttRows).ToList();
+        double tMax = Math.Max(rows.Max(c => c.End), 1e-9);
+        double step = NiceStep(tMax);
+        string letter = u[..1];
+        double Pc(double v) => v / tMax * 100;
+        <details class="card log" open>
+            <summary>Gantt chart <span class="hint">(total simulated time @Ui.Smart(R.Sim.TotalTime) @u)</span></summary>
+            <div class="gantt">
+                @foreach (var c in rows)
+                {
+                    var color = Palette[(c.Id - 1) % Palette.Length];
+                    var idle = c.Start - c.IdleFrom;
+                    var w = Pc(c.Service);
+                    var tip = $"C{c.Id}: arrives {Ui.Smart(c.Arrival)}, starts {Ui.Smart(c.Start)}, ends {Ui.Smart(c.End)}"
+                              + (multi ? $" on ATM {c.Server}" : "");
+                    <div class="g-row" title="@tip">
+                        <span class="g-lbl">C@(c.Id)@if (multi) {<small>ATM @(c.Server)</small>}</span>
+                        <div class="g-track">
+                            @if (idle > 1e-9)
+                            {
+                                <div class="g-idle" style="left:@Ui.Css(Pc(c.IdleFrom))%;width:@Ui.Css(Pc(idle))%"></div>
+                            }
+                            <div class="g-bar" style="left:@Ui.Css(Pc(c.Start))%;width:@Ui.Css(Math.Max(w, 0.4))%;background:@color">
+                                @if (w >= 3.5) { <span>@Ui.Smart(c.Service, 2)@letter</span> }
+                            </div>
+                        </div>
+                        <span class="g-end">@Ui.Smart(c.End, 2)</span>
+                    </div>
+                }
+                <div class="g-row g-axis-row">
+                    <span></span>
+                    <div class="g-axis">
+                        @for (double t = 0; t <= tMax + 1e-9; t += step)
+                        {
+                            <span style="left:@Ui.Css(Pc(t))%">@Ui.Smart(t, 2)</span>
+                        }
+                    </div>
+                    <span class="g-end">@u</span>
+                </div>
+            </div>
+            <div class="g-legend">
+                <span><i class="idle"></i>Server idle</span>
+                <span><i style="background:var(--accent)"></i>Being served (bar label = service time)</span>
+            </div>
+            @if (R.Customers.Count > GanttRows)
+            {
+                <p class="hint">Showing the first @GanttRows of @R.Customers.Count customers.</p>
+            }
+        </details>
+    };
+
+    // tick step of 1, 2 or 5 × 10ⁿ so that there are at most ~10 ticks
+    static double NiceStep(double max)
+    {
+        double raw = max / 10, p = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        foreach (var m in new[] { 1.0, 2, 5, 10 }) if (m * p >= raw) return m * p;
+        return 10 * p;
+    }
+
+    string Desc(SimInput i, bool arrival)
+    {
+        string u = Ui.Short(i.Unit);
+        if (arrival && i.Lambda is { } lam)
+            return $"Poisson CDF lookup (λ = {QueueCalculator.Fmt(lam)}, mean inter-arrival = {QueueCalculator.Fmt(lam)} {u})";
+        var d = arrival ? i.Arrival! : i.Service;
+        return d.Kind switch
+        {
+            DistKind.Exponential => $"Exponential (rate = {QueueCalculator.Fmt(1 / d.Mean)}/{u}, mean = {QueueCalculator.Fmt(d.Mean)} {u})",
+            DistKind.Uniform => $"Uniform [{QueueCalculator.Fmt(d.Min)}, {QueueCalculator.Fmt(d.Max)}] {u}",
+            DistKind.Normal => $"Normal (mean = {QueueCalculator.Fmt(d.Mean)} {u}, σ = {QueueCalculator.Fmt(Math.Sqrt(d.Var))} {u})",
+            DistKind.General => $"Gamma (mean = {QueueCalculator.Fmt(d.Mean)} {u}, variance = {QueueCalculator.Fmt(d.Var)})",
+            _ => $"Deterministic ({QueueCalculator.Fmt(d.Mean)} {u})",
+        };
+    }
+
+    // ---------- actions ----------
+
+    void Reset()
+    {
+        S.Reset();
+        error = null;
+    }
+
+    void Run()
+    {
+        S.Submitted = true;
+        error = null;
+        var (inp, err) = Build();
+        if (err is not null) { error = err; return; }
+        S.Result = QueueSimulator.Run(inp!);
+    }
+
+    (SimInput?, string?) Build()
+    {
+        string model = S.Model;
+        int c = 1;
+        if (QueueSimulator.Multi(model))
+        {
+            if (ServersValue is not { } cv) return (null, $"Number of ATMs (c) must be a whole number from 1 to {MaxAtms}.");
+            c = cv;
+        }
+
+        double? lambda = null;
+        DistSpec? arrival = null;
+        if (QueueSimulator.MarkovArrivals(model))
+        {
+            if (QueueForm.Positive(S.Arrival.Value) is not { } v) return (null, "Customer arrivals: the value must be greater than 0.");
+            lambda = v; // mean inter-arrival of the Poisson lookup = λ
+            if (lambda > QueueSimulator.MaxLambda)
+                return (null, $"λ = {QueueCalculator.Fmt(lambda.Value)} is too large for the lookup table (max {QueueSimulator.MaxLambda}). Use a larger time unit.");
+        }
+        else
+        {
+            var (a, e) = ReadDist(S.Arrival, "Arrival");
+            if (e is not null) return (null, e);
+            arrival = a;
+        }
+
+        DistSpec service;
+        if (QueueSimulator.MarkovService(model))
+        {
+            if (QueueForm.Positive(S.Service.Value) is not { } v) return (null, "ATM service: the value must be greater than 0.");
+            double mean = v;
+            service = new DistSpec(DistKind.Exponential, mean, mean * mean);
+        }
+        else
+        {
+            var (sv, e) = ReadDist(S.Service, "Service");
+            if (e is not null) return (null, e);
+            service = sv!;
+        }
+
+        int customers = 0;
+        if (lambda is null)
+        {
+            if (CustomersValue is not { } n) return (null, $"Number of customers must be a whole number from 1 to {QueueSimulator.MaxCustomers}.");
+            customers = n;
+        }
+
+        int seed = Random.Shared.Next(1, 1_000_000);
+
+        return (new SimInput(model, c, S.Unit, lambda, arrival, service, customers, seed, S.Round), null);
+    }
+
+    static (DistSpec?, string?) ReadDist(SimDist d, string who)
+    {
+        var (n1, n2) = SimState.GeneralDists[d.Dist];
+        double? p1 = Num(d.P1), p2 = n2 is null ? null : Num(d.P2);
+        if (p1 is null) return (null, $"{who} {n1} must be a number.");
+        if (n2 is not null && p2 is null) return (null, $"{who} {n2} must be a number.");
+        double a = p1.Value, b = p2 ?? 0;
+        switch (d.Dist)
+        {
+            case "exponential":
+                if (a <= 0) return (null, $"{who} Exponential mean must be greater than 0.");
+                return (new DistSpec(DistKind.Exponential, a, a * a), null);
+            case "uniform":
+                if (a < 0) return (null, $"{who} Uniform min (a) cannot be negative.");
+                if (b <= a) return (null, $"{who} Uniform max (b) must be greater than min (a).");
+                return (new DistSpec(DistKind.Uniform, (a + b) / 2, (b - a) * (b - a) / 12, Min: a, Max: b), null);
+            default: // gamma
+                if (a <= 0 || b <= 0) return (null, $"{who} Gamma needs mean > 0 and variance > 0.");
+                return (new DistSpec(DistKind.General, a, b), null);
+        }
+    }
+
+    static double? Num(string s) =>
+        double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
+        && double.IsFinite(v) ? v : null;
+}

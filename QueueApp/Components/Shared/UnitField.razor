@@ -1,0 +1,10 @@
+<div class="fld">
+    <span class="fld-lbl">Unit</span>
+    <Seg Options="Options" Value="@Value" ValueChanged="ValueChanged" Label="Unit" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<(string Value, string Label)> Options { get; set; } = [];
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+}

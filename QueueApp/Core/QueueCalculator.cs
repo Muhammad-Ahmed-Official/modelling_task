@@ -1,12 +1,16 @@
-// Queueing calculator core (M/M/1, M/G/1, G/G/1).
-// Same formulas and output strings as the original console program,
-// but returns the steps as data instead of writing them to the console.
+﻿// Queueing calculator core: M/M/1, M/M/c, M/G/1, M/G/c, G/G/1.
+//   M/M/1  exact formulas
+//   M/M/c  Erlang C
+//   M/G/1  Pollaczek-Khinchin
+//   M/G/c  Allen-Cunneen approximation
+//   G/G/1  Kingman approximation
+// Returns the steps as data (formula + substitution + value) so the UI can show the working.
 
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace QueueApi;
+namespace QueueApp.Core;
 
 public record Step(string Symbol, string Formula, string Substitution, string Value, string Unit);
 
@@ -15,19 +19,40 @@ public record Result(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Model = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Unit = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Step>? Steps = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Error = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Error = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Metrics? Metrics = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Method = null);
+
+/// Headline numbers. Rates are per output unit, times in the output unit.
+/// Lq/Wq/L/W/P0 are null when the system is unstable.
+/// Pc = Erlang C probability of waiting (M/M/c, M/G/c); Ca2/Cs2 = squared coefficients of variation.
+public record Metrics(double Lambda, double Mu, double Rho, int Servers = 1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Lq = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Wq = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? L = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? W = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? P0 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Pc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Ca2 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Cs2 = null);
 
 /// Thrown for invalid input; message is shown to the user.
 public class InputException(string message) : Exception(message);
 
-class Dist
-{
-    public double Mean; // minutes
-    public double Var;  // minutes^2
-}
+/// General = any distribution given only by its mean and variance (simulated as a moment-matched gamma).
+public enum DistKind { Exponential, Gamma, Uniform, Normal, Deterministic, General }
+
+/// A parsed distribution. In the calculator all times are in minutes;
+/// the simulator uses the same record with times in its own time unit.
+public record DistSpec(DistKind Kind, double Mean, double Var,
+    double K = 0, double Theta = 0, double Min = 0, double Max = 0);
+
+/// Model: "MM1" | "MMC" | "MG1" | "MGC" | "GG1" ; Unit: 1 = hours, 2 = minutes, 3 = seconds
+public record ParsedInput(string Model, int Unit, DistSpec Arrival, DistSpec Service, int Servers = 1);
 
 public static class QueueCalculator
 {
+    public const int MaxServers = 50;
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     // 32.000000 -> 32 , 0.125000 -> 0.125
@@ -40,103 +65,192 @@ public static class QueueCalculator
         return s;
     }
 
-    // Returns time in minutes for a value given in minutes (1) or hours (2)
-    static double ToMinutes(double v, int unit) => unit == 1 ? v : v * 60.0;
+    public static bool IsMulti(string model) => model is "MMC" or "MGC";
+
+    public static string ModelName(string model, int c) => model switch
+    {
+        "MM1" => "M/M/1",
+        "MMC" => $"M/M/{c}",
+        "MG1" => "M/G/1",
+        "MGC" => $"M/G/{c}",
+        "GG1" => "G/G/1",
+        _ => $"G/G/{c}",
+    };
+
+    // Returns time in minutes for a value given in minutes (1), hours (2) or seconds (3)
+    static double ToMinutes(double v, int unit) => unit switch { 1 => v, 2 => v * 60.0, _ => v / 60.0 };
 
     // Converts a rate OR a mean time to MEAN TIME in minutes
-    // o: 1 = rate per hour, 2 = rate per minute, 3 = mean minutes, 4 = mean hours
-    static double MeanTime(int o, double v)
+    // o: 1 = rate per hour, 2 = rate per minute, 3 = mean minutes, 4 = mean hours,
+    //    5 = rate per second, 6 = mean seconds
+    static double MeanTime(int o, double v) => o switch
     {
-        if (o == 1) return 60.0 / v;
-        if (o == 2) return 1.0 / v;
-        if (o == 3) return v;
-        return v * 60.0;
-    }
+        1 => 60.0 / v,
+        2 => 1.0 / v,
+        3 => v,
+        4 => v * 60.0,
+        5 => 1.0 / (60.0 * v),
+        _ => v / 60.0,
+    };
+
+    /// Minutes per output unit (1 = hours, 2 = minutes, 3 = seconds)
+    public static double MinutesPerUnit(int u) => u switch { 1 => 60.0, 2 => 1.0, _ => 1.0 / 60.0 };
+    public static string UnitName(int u) => u switch { 1 => "hours", 2 => "minutes", _ => "seconds" };
 
     static string CustUnit(double v) => Math.Abs(v - 1.0) < 1e-9 ? "customer" : "customers";
 
+    /// Erlang C for c servers and offered load a = λ/μ (< c).
+    /// P0 = [ Σ_{n=0}^{c-1} aⁿ/n! + (aᶜ/c!)·c/(c-a) ]⁻¹ ,  Pc = (aᶜ/c!)·c/(c-a)·P0
+    public static (double P0, double Pc) ErlangC(double a, int c)
+    {
+        double sum = 0, term = 1; // term = aⁿ/n!
+        for (int n = 0; n < c; n++) { sum += term; term *= a / (n + 1); }
+        double tail = term * c / (c - a); // term is now aᶜ/c!
+        double p0 = 1.0 / (sum + tail);
+        return (p0, tail * p0);
+    }
+
     // ------------------------------------------------------------------
     // Pure calculation: no I/O.
-    // model: 1 = M/M/1, 2 = M/G/1, 3 = G/G/1 ; u: 1 = hours, 2 = minutes
     // ------------------------------------------------------------------
-    static Result Calculate(int model, int u, Dist A, Dist S)
+    public static Result Calculate(ParsedInput p)
     {
-        var out_ = new List<Step>();
+        string model = p.Model;
+        int u = p.Unit;
+        int c = IsMulti(model) ? p.Servers : 1;
+        DistSpec A = p.Arrival, S = p.Service;
+        var steps = new List<Step>();
         void Show(string symbol, string formula, string subst, double val, string unit) =>
-            out_.Add(new Step(symbol, formula, subst, Fmt(val), unit));
+            steps.Add(new Step(symbol, formula, subst, Fmt(val), unit));
 
-        string modelName = model == 1 ? "M/M/1" : model == 2 ? "M/G/1" : "G/G/1";
-
-        double f = (u == 1) ? 60.0 : 1.0; // minutes per output unit
-        string tu = (u == 1) ? "hours" : "minutes";
+        string name = ModelName(model, c);
+        double f = MinutesPerUnit(u); // minutes per output unit
+        string tu = UnitName(u);
 
         // convert to output unit
         double ma = A.Mean / f, ms = S.Mean / f;
         double va = A.Var / (f * f), vs = S.Var / (f * f);
         double lam = 1.0 / ma, mu = 1.0 / ms;
-        double rho = lam / mu;
+        double rho = lam / (c * mu);
+
+        string sl = Fmt(lam), sm = Fmt(mu), sr = Fmt(rho), sc = c.ToString(Inv);
+        string per = "customers per " + tu[..^1];
+        Show("λ", "1/E[inter-arrival time]", "1/" + Fmt(ma), lam, per);
+        Show("μ", "1/E[service time]", "1/" + Fmt(ms), mu, per);
+        if (c == 1) Show("ρ", "λ/μ", sl + "/" + sm, rho, "");
+        else Show("ρ", "λ/(c·μ)", sl + "/(" + sc + "·" + sm + ")", rho, "");
 
         if (rho >= 1.0)
-            return new Result(false, Error:
-                "System is unstable (ρ ≥ 1): λ = " + Fmt(lam) + " , μ = " + Fmt(mu) +
-                " , ρ = " + Fmt(rho) + ". Queue grows forever, no steady-state answer.");
+            return new Result(false, name, tu, steps, Error:
+                "The system is unstable: utilization ρ = " + Fmt(rho) +
+                " is not below 1, so the queue grows without limit and no steady state exists.",
+                Metrics: new Metrics(lam, mu, rho, c));
 
-        string sl = Fmt(lam), sm = Fmt(mu), sr = Fmt(rho);
-        string per = "customers per " + tu.Substring(0, tu.Length - 1);
-        out_.Add(new Step("λ", "1/Mean Inter-arrival Time", "1/" + Fmt(ma), sl, per));
-        out_.Add(new Step("μ", "1/Mean Service Time", "1/" + Fmt(ms), sm, per));
-        Show("ρ", "λ/μ", sl + "/" + sm, rho, "");
-
-        if (model == 1)
+        Metrics m;
+        string method;
+        switch (model)
         {
-            double Lq = rho * rho / (1 - rho);
-            double L = rho / (1 - rho);
-            double Wq = Lq / lam, W = L / lam;
-            Show("Lq", "ρ²/(1-ρ)", sr + "²/(1-" + sr + ")", Lq, CustUnit(Lq));
-            Show("L", "ρ/(1-ρ)", sr + "/(1-" + sr + ")", L, CustUnit(L));
-            Show("Wq", "Lq/λ", Fmt(Lq) + "/" + sl, Wq, tu);
-            Show("W", "L/λ", Fmt(L) + "/" + sl, W, tu);
+            case "MM1":
+            {
+                double Lq = rho * rho / (1 - rho);
+                double L = rho / (1 - rho);
+                double W = 1 / (mu - lam);
+                double Wq = rho / (mu - lam);
+                Show("L", "ρ/(1-ρ)", sr + "/(1-" + sr + ")", L, CustUnit(L));
+                Show("Lq", "ρ²/(1-ρ)", sr + "²/(1-" + sr + ")", Lq, CustUnit(Lq));
+                Show("W", "1/(μ-λ)", "1/(" + sm + "-" + sl + ")", W, tu);
+                Show("Wq", "ρ/(μ-λ)", sr + "/(" + sm + "-" + sl + ")", Wq, tu);
+                Show("P₀", "1-ρ", "1-" + sr, 1 - rho, "");
+                m = new Metrics(lam, mu, rho, 1, Lq, Wq, L, W, 1 - rho);
+                method = "Classical M/M/1 queue (exact formulas)";
+                break;
+            }
+            case "MMC":
+            {
+                double a = lam / mu;
+                var (P0, Pc) = ErlangC(a, c);
+                double Lq = Pc * rho / (1 - rho);
+                double Wq = Lq / lam;
+                double W = Wq + 1 / mu;
+                double L = lam * W;
+                string sa = Fmt(a);
+                Show("a", "λ/μ", sl + "/" + sm, a, "");
+                Show("P₀", "[Σₙ₌₀^(c-1) aⁿ/n! + (aᶜ/c!)·c/(c-a)]⁻¹", "a = " + sa + ", c = " + sc, P0, "");
+                Show("Pc", "(aᶜ/c!)·c/(c-a)·P₀", "(" + sa + "^" + sc + "/" + sc + "!)·" + sc + "/(" + sc + "-" + sa + ")·" + Fmt(P0), Pc, "");
+                Show("Lq", "Pc·ρ/(1-ρ)", Fmt(Pc) + "·" + sr + "/(1-" + sr + ")", Lq, CustUnit(Lq));
+                Show("Wq", "Lq/λ", Fmt(Lq) + "/" + sl, Wq, tu);
+                Show("W", "Wq + 1/μ", Fmt(Wq) + " + 1/" + sm, W, tu);
+                Show("L", "λ·W", sl + "·" + Fmt(W), L, CustUnit(L));
+                m = new Metrics(lam, mu, rho, c, Lq, Wq, L, W, P0, Pc);
+                method = $"M/M/{c} queue with the Erlang C formula (exact)";
+                break;
+            }
+            case "MG1":
+            {
+                double Lq = (lam * lam * vs + rho * rho) / (2 * (1 - rho));
+                double Wq = Lq / lam;
+                double W = Wq + 1.0 / mu;
+                double L = lam * W;
+                Show("σs²", "Var[service time]", "", vs, tu + "²");
+                Show("Lq", "(λ²·σs² + ρ²)/(2(1-ρ))",
+                     "(" + sl + "²·" + Fmt(vs) + " + " + sr + "²)/(2(1-" + sr + "))", Lq, CustUnit(Lq));
+                Show("Wq", "Lq/λ", Fmt(Lq) + "/" + sl, Wq, tu);
+                Show("W", "Wq + 1/μ", Fmt(Wq) + " + 1/" + sm, W, tu);
+                Show("L", "λ·W", sl + "·" + Fmt(W), L, CustUnit(L));
+                Show("P₀", "1-ρ", "1-" + sr, 1 - rho, "");
+                m = new Metrics(lam, mu, rho, 1, Lq, Wq, L, W, 1 - rho);
+                method = "Pollaczek-Khinchin formula (exact)";
+                break;
+            }
+            case "MGC":
+            {
+                double Cs2 = vs / (ms * ms);
+                double a = lam / mu;
+                var (P0, Pc) = ErlangC(a, c);
+                double WqMM = Pc / (c * mu - lam);
+                double Wq = WqMM * (1 + Cs2) / 2;
+                double Lq = lam * Wq;
+                double W = Wq + ms;
+                double L = lam * W;
+                string sa = Fmt(a);
+                Show("σs²", "Var[service time]", "", vs, tu + "²");
+                Show("Cs²", "σs²/E[S]²", Fmt(vs) + "/" + Fmt(ms) + "²", Cs2, "");
+                Show("a", "λ/μ", sl + "/" + sm, a, "");
+                Show("P₀", "[Σₙ₌₀^(c-1) aⁿ/n! + (aᶜ/c!)·c/(c-a)]⁻¹", "a = " + sa + ", c = " + sc, P0, "");
+                Show("Pc", "(aᶜ/c!)·c/(c-a)·P₀", "(" + sa + "^" + sc + "/" + sc + "!)·" + sc + "/(" + sc + "-" + sa + ")·" + Fmt(P0), Pc, "");
+                Show("Wq(M/M/c)", "Pc/(c·μ-λ)", Fmt(Pc) + "/(" + sc + "·" + sm + "-" + sl + ")", WqMM, tu);
+                Show("Wq", "Wq(M/M/c)·(1+Cs²)/2", Fmt(WqMM) + "·(1+" + Fmt(Cs2) + ")/2", Wq, tu);
+                Show("Lq", "λ·Wq", sl + "·" + Fmt(Wq), Lq, CustUnit(Lq));
+                Show("W", "Wq + 1/μ", Fmt(Wq) + " + 1/" + sm, W, tu);
+                Show("L", "λ·W", sl + "·" + Fmt(W), L, CustUnit(L));
+                m = new Metrics(lam, mu, rho, c, Lq, Wq, L, W, P0, Pc, Cs2: Cs2);
+                method = $"M/G/{c} queue (Allen-Cunneen approximation)";
+                break;
+            }
+            default: // GG1
+            {
+                double Ca2 = va / (ma * ma);
+                double Cs2 = vs / (ms * ms);
+                double Wq = (rho / (1 - rho)) * ((Ca2 + Cs2) / 2) * ms;
+                double Lq = lam * Wq;
+                double W = Wq + ms;
+                double L = lam * W;
+                Show("σa²", "Var[inter-arrival time]", "", va, tu + "²");
+                Show("σs²", "Var[service time]", "", vs, tu + "²");
+                Show("Ca²", "σa²/E[A]²", Fmt(va) + "/" + Fmt(ma) + "²", Ca2, "");
+                Show("Cs²", "σs²/E[S]²", Fmt(vs) + "/" + Fmt(ms) + "²", Cs2, "");
+                Show("Wq", "(ρ/(1-ρ))·((Ca²+Cs²)/2)·E[S]",
+                     "(" + sr + "/(1-" + sr + "))·((" + Fmt(Ca2) + "+" + Fmt(Cs2) + ")/2)·" + Fmt(ms), Wq, tu);
+                Show("Lq", "λ·Wq", sl + "·" + Fmt(Wq), Lq, CustUnit(Lq));
+                Show("W", "Wq + 1/μ", Fmt(Wq) + " + 1/" + sm, W, tu);
+                Show("L", "λ·W", sl + "·" + Fmt(W), L, CustUnit(L));
+                Show("P₀", "1-ρ", "1-" + sr, 1 - rho, "");
+                m = new Metrics(lam, mu, rho, 1, Lq, Wq, L, W, 1 - rho, Ca2: Ca2, Cs2: Cs2);
+                method = "Kingman's approximation";
+                break;
+            }
         }
-        else if (model == 2)
-        {
-            double Lq = (lam * lam * vs + rho * rho) / (2 * (1 - rho));
-            double Wq = Lq / lam;
-            double W = Wq + 1.0 / mu;
-            double L = lam * W;
-            out_.Add(new Step("σs²", "", "", Fmt(vs), tu + "²"));
-            Show("Lq", "(λ²·σs² + ρ²)/(2(1-ρ))",
-                 "(" + sl + "²·" + Fmt(vs) + " + " + sr + "²)/(2(1-" + sr + "))",
-                 Lq, CustUnit(Lq));
-            Show("Wq", "Lq/λ", Fmt(Lq) + "/" + sl, Wq, tu);
-            Show("W", "Wq + 1/μ", Fmt(Wq) + " + 1/" + sm, W, tu);
-            Show("L", "λ·W", sl + "·" + Fmt(W), L, CustUnit(L));
-            Show("Server idle", "1-ρ", "1-" + sr, 1 - rho, "");
-        }
-        else
-        {
-            double Ca2 = va / (ma * ma);
-            double Cs2 = vs / (ms * ms);
-            double Lq = rho * rho * (1 + Cs2) * (Ca2 + rho * rho * Cs2) /
-                        (2 * (1 - rho) * (1 + rho * rho * Cs2));
-            double Wq = Lq / lam;
-            double W = Wq + 1.0 / mu;
-            double L = lam * W;
-            string sca = Fmt(Ca2), scs = Fmt(Cs2);
-            out_.Add(new Step("σa²", "", "", Fmt(va), tu + "²"));
-            out_.Add(new Step("σs²", "", "", Fmt(vs), tu + "²"));
-            Show("Ca²", "σa²/(1/λ)²", Fmt(va) + "/(1/" + sl + ")²", Ca2, "");
-            Show("Cs²", "σs²/(1/μ)²", Fmt(vs) + "/(1/" + sm + ")²", Cs2, "");
-            Show("Lq",
-                 "ρ²(1+Cs²)(Ca²+ρ²·Cs²)/(2(1-ρ)(1+ρ²·Cs²))",
-                 sr + "²(1+" + scs + ")(" + sca + "+" + sr + "²·" + scs + ")/(2(1-" +
-                     sr + ")(1+" + sr + "²·" + scs + "))",
-                 Lq, CustUnit(Lq));
-            Show("Wq", "Lq/λ", Fmt(Lq) + "/" + sl, Wq, tu);
-            Show("W", "Wq + 1/μ", Fmt(Wq) + " + 1/" + sm, W, tu);
-            Show("L", "λ·W", sl + "·" + Fmt(W), L, CustUnit(L));
-            Show("Server idle", "1-ρ", "1-" + sr, 1 - rho, "");
-        }
-        return new Result(true, modelName, tu, out_);
+        return new Result(true, name, tu, steps, Metrics: m, Method: method);
     }
 
     // ------------------------------------------------------------------
@@ -157,26 +271,30 @@ public static class QueueCalculator
         return v.GetString()!;
     }
 
-    static double GetPositive(JsonElement obj, string key, string path)
+    static double GetNumber(JsonElement obj, string key, string path, bool allowZero)
     {
         var v = Field(obj, key, path);
         if (v.ValueKind != JsonValueKind.Number) throw new InputException(path + key + " must be a number");
         double d = v.GetDouble();
-        if (!double.IsFinite(d) || d <= 0)
-            throw new InputException(path + key + " must be a number greater than 0");
+        if (!double.IsFinite(d) || d < 0 || (!allowZero && d == 0))
+            throw new InputException(path + key + (allowZero ? " must be 0 or more" : " must be a number greater than 0"));
         return d;
     }
+
+    static double GetPositive(JsonElement obj, string key, string path) => GetNumber(obj, key, path, false);
 
     static int GetTimeUnit(JsonElement obj, string key, string path)
     {
         string s = GetString(obj, key, path);
         if (s == "minute") return 1;
         if (s == "hour") return 2;
-        throw new InputException(path + key + " must be \"minute\" or \"hour\"");
+        if (s == "second") return 3;
+        throw new InputException(path + key + " must be \"hour\", \"minute\" or \"second\"");
     }
 
-    // dist: exponential/poisson -> rate or mean; gamma -> k, theta; uniform -> min, max
-    static Dist ParseDist(JsonElement j, string who, string[] allowed)
+    // dist: exponential/poisson -> rate or mean; gamma -> k, theta; uniform -> min, max;
+    //       normal -> mean, sd; deterministic -> value; general -> mean, variance
+    static DistSpec ParseDist(JsonElement j, string who, string[] allowed)
     {
         string path = who + ".";
         string d = GetString(j, "dist", path);
@@ -187,66 +305,102 @@ public static class QueueCalculator
         if (p.ValueKind != JsonValueKind.Object) throw new InputException(path + "params must be an object");
         string pp = path + "params.";
 
-        if (d == "exponential" || d == "poisson")
+        switch (d)
         {
-            string m = GetString(p, "mode", pp);
-            int o = m switch
+            case "exponential" or "poisson":
             {
-                "ratePerHour" => 1,
-                "ratePerMinute" => 2,
-                "meanMinutes" => 3,
-                "meanHours" => 4,
-                _ => throw new InputException(
-                    pp + "mode must be one of ratePerHour, ratePerMinute, meanMinutes, meanHours"),
-            };
-            double mean = MeanTime(o, GetPositive(p, "value", pp));
-            return new Dist { Mean = mean, Var = mean * mean }; // exponential: sigma^2 = mean^2
+                string m = GetString(p, "mode", pp);
+                int o = m switch
+                {
+                    "ratePerHour" => 1,
+                    "ratePerMinute" => 2,
+                    "meanMinutes" => 3,
+                    "meanHours" => 4,
+                    "ratePerSecond" => 5,
+                    "meanSeconds" => 6,
+                    _ => throw new InputException(
+                        pp + "mode must be one of ratePerHour, ratePerMinute, ratePerSecond, " +
+                        "meanHours, meanMinutes, meanSeconds"),
+                };
+                double mean = MeanTime(o, GetPositive(p, "value", pp));
+                return new DistSpec(DistKind.Exponential, mean, mean * mean); // exponential: σ² = mean²
+            }
+            case "gamma":
+            {
+                double k = GetPositive(p, "k", pp);
+                double th = ToMinutes(GetPositive(p, "theta", pp), GetTimeUnit(p, "thetaUnit", pp));
+                return new DistSpec(DistKind.Gamma, k * th, k * th * th, K: k, Theta: th);
+            }
+            case "normal":
+            {
+                int u = GetTimeUnit(p, "unit", pp);
+                double mean = ToMinutes(GetPositive(p, "mean", pp), u);
+                double sd = ToMinutes(GetNumber(p, "sd", pp, true), u);
+                return new DistSpec(DistKind.Normal, mean, sd * sd);
+            }
+            case "deterministic":
+            {
+                double v = ToMinutes(GetPositive(p, "value", pp), GetTimeUnit(p, "unit", pp));
+                return new DistSpec(DistKind.Deterministic, v, 0);
+            }
+            case "general":
+            {
+                int u = GetTimeUnit(p, "unit", pp);
+                double mean = ToMinutes(GetPositive(p, "mean", pp), u);
+                double f = ToMinutes(1, u);
+                double var = GetNumber(p, "variance", pp, true) * f * f; // unit² -> minutes²
+                return new DistSpec(DistKind.General, mean, var);
+            }
+            default: // uniform
+            {
+                double mn = GetPositive(p, "min", pp);
+                double mx = GetPositive(p, "max", pp);
+                int u = GetTimeUnit(p, "unit", pp);
+                mn = ToMinutes(mn, u);
+                mx = ToMinutes(mx, u);
+                if (!(mx > mn)) throw new InputException(pp + "max must be greater than min");
+                return new DistSpec(DistKind.Uniform, (mx + mn) / 2.0, (mx - mn) * (mx - mn) / 12.0, Min: mn, Max: mx);
+            }
         }
-        if (d == "gamma")
-        {
-            double k = GetPositive(p, "k", pp);
-            double th = GetPositive(p, "theta", pp);
-            th = ToMinutes(th, GetTimeUnit(p, "thetaUnit", pp));
-            return new Dist { Mean = k * th, Var = k * th * th };
-        }
-        // uniform
-        double mn = GetPositive(p, "min", pp);
-        double mx = GetPositive(p, "max", pp);
-        int u = GetTimeUnit(p, "unit", pp);
-        mn = ToMinutes(mn, u);
-        mx = ToMinutes(mx, u);
-        if (!(mx > mn)) throw new InputException(pp + "max must be greater than min");
-        return new Dist { Mean = (mx + mn) / 2.0, Var = (mx - mn) * (mx - mn) / 12.0 };
     }
 
     /// Parse + calculate. Throws InputException for invalid input.
-    public static Result Run(JsonElement j)
+    public static Result Run(JsonElement j) => Calculate(Parse(j));
+
+    /// Parse and validate a request. Throws InputException for invalid input.
+    public static ParsedInput Parse(JsonElement j)
     {
         if (j.ValueKind != JsonValueKind.Object) throw new InputException("Input must be a JSON object");
-        int model = GetString(j, "model", "") switch
-        {
-            "MM1" => 1,
-            "MG1" => 2,
-            "GG1" => 3,
-            _ => throw new InputException("model must be \"MM1\", \"MG1\" or \"GG1\""),
-        };
+        string model = GetString(j, "model", "");
+        if (model is not ("MM1" or "MMC" or "MG1" or "MGC" or "GG1"))
+            throw new InputException("model must be \"MM1\", \"MMC\", \"MG1\", \"MGC\" or \"GG1\"");
         int unit = GetString(j, "outputUnit", "") switch
         {
             "hour" => 1,
             "minute" => 2,
-            _ => throw new InputException("outputUnit must be \"hour\" or \"minute\""),
+            "second" => 3,
+            _ => throw new InputException("outputUnit must be \"hour\", \"minute\" or \"second\""),
         };
 
+        int servers = 1;
+        if (IsMulti(model))
+        {
+            var s = Field(j, "servers", "");
+            if (s.ValueKind != JsonValueKind.Number || !s.TryGetInt32(out servers) || servers < 1 || servers > MaxServers)
+                throw new InputException($"servers must be a whole number from 1 to {MaxServers}");
+        }
+
         string[] markov = ["exponential", "poisson"];
-        string[] mg1Service = ["exponential", "gamma", "uniform"];
-        string[] general = ["poisson", "exponential", "gamma", "uniform"];
+        string[] generalService = ["exponential", "gamma", "uniform", "normal", "deterministic", "general"];
+        string[] generalArrival = ["poisson", "exponential", "gamma", "uniform", "normal", "deterministic", "general"];
 
         var a = Field(j, "arrival", "");
-        var s = Field(j, "service", "");
-        if (model == 1)
-            return Calculate(model, unit, ParseDist(a, "arrival", markov), ParseDist(s, "service", markov));
-        if (model == 2)
-            return Calculate(model, unit, ParseDist(a, "arrival", markov), ParseDist(s, "service", mg1Service));
-        return Calculate(model, unit, ParseDist(a, "arrival", general), ParseDist(s, "service", general));
+        var sv = Field(j, "service", "");
+        return model switch
+        {
+            "MM1" or "MMC" => new(model, unit, ParseDist(a, "arrival", markov), ParseDist(sv, "service", markov), servers),
+            "MG1" or "MGC" => new(model, unit, ParseDist(a, "arrival", markov), ParseDist(sv, "service", generalService), servers),
+            _ => new(model, unit, ParseDist(a, "arrival", generalArrival), ParseDist(sv, "service", generalService), servers),
+        };
     }
 }
