@@ -9,13 +9,13 @@ public class DistState(string dist)
 {
     public string Dist = dist;
     public string Kind = "mean";  // always mean time (rate input removed)
-    public string Per = "hour";   // "hour" | "minute" | "second"
     public string Value = "", K = "", Theta = "", Min = "", Max = "";
     public string Mean = "", Sd = "", Var = "", Const = "";
-    public string ThetaUnit = "minute", Unit = "minute";
+    /// One time unit for the whole box ("hour" | "minute" | "second"); kept when the distribution changes.
+    public string Unit = "hour";
 
     // API mode, e.g. ratePerHour, meanSeconds
-    public string Mode => Kind == "rate" ? "ratePer" + Cap(Per) : "mean" + Cap(Per) + "s";
+    public string Mode => Kind == "rate" ? "ratePer" + Cap(Unit) : "mean" + Cap(Unit) + "s";
     static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
 }
 
@@ -25,7 +25,7 @@ public record DistOpts(string[]? Arrival, string[]? Service);
 public class QueueForm
 {
     public static readonly (string Value, string Label)[] Models =
-        [("MM1", "M/M/1"), ("MMC", "M/M/c"), ("MG1", "M/G/1"), ("MGC", "M/G/c"), ("GG1", "G/G/1")];
+        [("MM1", "M/M/1"), ("MMC", "M/M/c"), ("MG1", "M/G/1"), ("MGC", "M/G/c"), ("GG1", "G/G/1"), ("GGC", "G/G/c")];
 
     public static readonly Dictionary<string, string> DistLabels = new()
     {
@@ -44,6 +44,7 @@ public class QueueForm
         ["MG1"] = new(null, GeneralService),
         ["MGC"] = new(null, GeneralService),
         ["GG1"] = new(["poisson", "gamma", "uniform", "general"], GeneralService),
+        ["GGC"] = new(["poisson", "gamma", "uniform", "general"], GeneralService),
     };
 
     public static readonly (string Value, string Label)[] OutputUnits =
@@ -109,12 +110,12 @@ public class QueueForm
         if (Multi)
         {
             if (WholeNumber(Servers, 1, QueueCalculator.MaxServers) is not { } c)
-                return (null, $"Number of ATMs (c): enter a whole number from 1 to {QueueCalculator.MaxServers}.");
+                return (null, $"Number of servers (c): enter a whole number from 1 to {QueueCalculator.MaxServers}.");
             servers = c;
         }
-        var a = BuildParams(Arrival, "Arrival");
+        var a = BuildParams(Arrival, "Arrival time");
         if (a is string ea) return (null, ea);
-        var s = BuildParams(Service, "Service");
+        var s = BuildParams(Service, "Service time");
         if (s is string es) return (null, es);
 
         return (JsonSerializer.SerializeToElement(new
@@ -139,7 +140,7 @@ public class QueueForm
             case "gamma":
                 if (Positive(d.K) is not { } k) return BadMsg("shape k");
                 if (Positive(d.Theta) is not { } theta) return BadMsg("scale θ");
-                return new { k, theta, thetaUnit = d.ThetaUnit };
+                return new { k, theta, thetaUnit = d.Unit };
             case "normal":
                 if (Positive(d.Mean) is not { } mean) return BadMsg("mean");
                 if (NonNegative(d.Sd) is not { } sd) return BadNeg("standard deviation σ");
@@ -180,11 +181,12 @@ public class SimState
     };
 
     public string Model = "MM1";
-    public string Unit = "minute";        // simulation time unit: hour | minute | second
-    public string Servers = "2";
-    public SimDist Arrival = new("rate", "1.3", "uniform", "1", "3");
-    public SimDist Service = new("mean", "2.3", "uniform", "1", "3");
-    public string Customers = "20";
+    public string Unit = "hour";          // simulation time unit: hour | minute | second
+    // all input boxes start empty
+    public string Servers = "";
+    public SimDist Arrival = new("rate", "", "uniform", "", "");
+    public SimDist Service = new("mean", "", "uniform", "", "");
+    public string Customers = "";
     public string Seed = "";
     public bool Round = true;
 
@@ -193,10 +195,10 @@ public class SimState
 
     public void Reset()
     {
-        Model = "MM1"; Unit = "minute"; Servers = "2";
-        Arrival = new("rate", "1.3", "uniform", "1", "3");
-        Service = new("mean", "2.3", "uniform", "1", "3");
-        Customers = "20"; Seed = ""; Round = true;
+        Model = "MM1"; Unit = "hour"; Servers = "";
+        Arrival = new("rate", "", "uniform", "", "");
+        Service = new("mean", "", "uniform", "", "");
+        Customers = ""; Seed = ""; Round = true;
         Submitted = false; Result = null;
     }
 }
@@ -205,6 +207,8 @@ public class SimState
 public class SimDist(string kind, string value, string dist, string p1, string p2)
 {
     public string Kind = kind, Value = value, Dist = dist, P1 = p1, P2 = p2;
+    /// Unit of the times typed in this box ("hour" | "minute" | "second"); converted to the simulation unit.
+    public string Unit = "hour";
 }
 
 /// Display formatting shared by the pages.
@@ -224,6 +228,10 @@ public static class Ui
     {
         "minutes" or "minute" => "min", "seconds" or "second" => "sec", _ => "hr",
     };
+    public static string UnitWord(string? unit) => unit switch
+    {
+        "minutes" => "minutes", "seconds" => "seconds", _ => "hours",
+    };
     public static string Per(string? unit) => unit switch
     {
         "minutes" => "per minute", "seconds" => "per second", _ => "per hour",
@@ -233,6 +241,9 @@ public static class Ui
     {
         "minutes" or "minute" => 60, "seconds" or "second" => 1, _ => 3600,
     };
+
+    /// Converts a time from one unit to another ("hour" | "minute" | "second", singular or plural).
+    public static double ConvertTime(double v, string from, string to) => v * SecondsPer(from) / SecondsPer(to);
 
     /// A time value shown in the two other units, e.g. "= 30.0000 min · 1800.0000 sec".
     public static string OtherUnits(double? v, string? unit)

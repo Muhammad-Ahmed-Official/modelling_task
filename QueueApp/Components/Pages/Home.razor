@@ -1,11 +1,11 @@
 ﻿@page "/"
 @inject QueueForm Form
 
-<PageTitle>ATM Queueing Calculator</PageTitle>
+<PageTitle>Queueing Calculator</PageTitle>
 
 <div class="page-head">
-    <h1>ATM Queueing Calculator</h1>
-    <p class="sub">Steady-state results for M/M/1, M/M/c, M/G/1, M/G/c and G/G/1 queues.</p>
+    <h1>Queueing Calculator</h1>
+    <p class="sub">Steady-state results for M/M/1, M/M/c, M/G/1, M/G/c, G/G/1 and G/G/c queues.</p>
 </div>
 
 <div class="layout">
@@ -38,8 +38,8 @@
                     <span class="badge">@r.Model</span>
                 </div>
 
-                <Utilization Rho="m.Rho" Label="@(m.Servers > 1 ? "Utilization per ATM" : "Utilization")"
-                             Caption="@($"ρ = λ/({m.Servers}×μ) = {Ui.Num(m.Lambda)}/({m.Servers}×{Ui.Num(m.Mu)}) · All ATMs idle (P₀) {Ui.Pct(m.P0)}")" />
+                <Utilization Rho="m.Rho" Label="@(m.Servers > 1 ? "Utilization per server" : "Utilization")"
+                             Caption="@($"ρ = λ/({m.Servers}×μ) = {Ui.Num(m.Lambda)}/({m.Servers}×{Ui.Num(m.Mu)}) · All servers idle (P₀) {Ui.Pct(m.P0)}")" />
 
                 @if (m.Rho >= 0.8)
                 {
@@ -90,13 +90,14 @@
                 </div>
 
                 <p class="hint">λ = @Ui.Num(m.Lambda) · μ = @Ui.Num(m.Mu) customers @Ui.Per(r.Unit).
-                    Want to see it happen? Run it in the <a href="simulator">Simulator</a>.</p>
+                    Want to see it happen? Run it in the <a href="simulator">Stochastic Simulation</a>.</p>
             </section>
 
         }
         else if (Form.CalcResult is { Ok: false, Metrics: { } u } bad)
         {
             var c = u.Servers;
+            var tu = Ui.Short(bad.Unit);
             <section class="card result unstable" role="alert">
                 <div class="result-head">
                     <h2>⚠ System is unstable!</h2>
@@ -123,10 +124,15 @@
                 </ul>
 
                 <h3>Suggestions to stabilize the system</h3>
+                <p class="hint">Apply any <strong>one</strong> of these and keep the other inputs as they are.
+                    Times are in @Ui.UnitWord(bad.Unit); convert if your input box uses another unit.</p>
                 <ul>
-                    <li>Increase the service rate: μ &gt; @Ui.Num(u.Lambda / c) @Ui.Per(bad.Unit)</li>
-                    <li>Add more ATMs: c ≥ @(Math.Floor(u.Lambda / u.Mu) + 1) (use M/M/c or M/G/c)</li>
-                    <li>Reduce the arrival rate: λ &lt; @Ui.Num(c * u.Mu) @Ui.Per(bad.Unit)</li>
+                    <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(c / u.Lambda) @tu
+                        <span class="hint">(@Ui.OtherUnits(c / u.Lambda, bad.Unit) · service rate μ &gt; @Ui.Num(u.Lambda / c) @Ui.Per(bad.Unit))</span></li>
+                    <li><strong>Add more servers:</strong> number of servers c ≥ @(Math.Floor(u.Lambda / u.Mu + QueueCalculator.Epsilon) + 1),
+                        same service time (@Ui.Num(1 / u.Mu) @tu)@if (MultiModel is { } mm) {<text>, switch the model to @mm</text>}</li>
+                    <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(1 / (c * u.Mu)) @tu
+                        <span class="hint">(@Ui.OtherUnits(1 / (c * u.Mu), bad.Unit) · arrival rate λ &lt; @Ui.Num(c * u.Mu) @Ui.Per(bad.Unit))</span></li>
                 </ul>
             </section>
 
@@ -135,10 +141,10 @@
         {
             <section class="card result placeholder">
                 <div class="empty">
-                    <Icon Name="atm" Size="44" />
+                    <Icon Name="server" Size="44" />
                     <h2>Results</h2>
                     <p class="hint">Fill in the inputs and press <strong>Calculate</strong> (or Enter).</p>
-                    <p class="hint">Supported models: M/M/1 · M/M/c · M/G/1 · M/G/c · G/G/1</p>
+                    <p class="hint">Supported models: M/M/1 · M/M/c · M/G/1 · M/G/c · G/G/1 · G/G/c</p>
                 </div>
             </section>
         }
@@ -147,6 +153,9 @@
 
 @code {
     string? error;
+
+    // multi-server version of a single-server model, for the "add more servers" suggestion
+    string? MultiModel => Form.Model switch { "MM1" => "M/M/c", "MG1" => "M/G/c", "GG1" => "G/G/c", _ => null };
 
     void Calculate()
     {

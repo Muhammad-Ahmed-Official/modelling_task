@@ -39,7 +39,7 @@ h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; }
 h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
 
 /* ---------- app shell: sidebar + content ---------- */
-.shell { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); min-height: 100vh; }
 
 .sidebar {
     position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1.5rem;
@@ -69,10 +69,8 @@ h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
 .nav-link.active .icon { color: var(--accent-hover); }
 .nav-link:focus-visible { outline: none; box-shadow: 0 0 0 2px #7dd3fc; }
 
-.side-foot { margin-top: auto; display: flex; align-items: center; gap: 0.5rem; padding: 0 0.5rem; font-size: 0.75rem; color: var(--hint); }
-.dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--success); box-shadow: 0 0 8px var(--success); }
 
-.content { min-width: 0; width: 100%; max-width: 82rem; margin: 0 auto; padding: 1.25rem 1.5rem 2rem; }
+.content { min-width: 0; width: 100%; max-width: 96rem; margin: 0 auto; padding: 1.25rem 1.5rem 2rem; }
 
 .page-head { text-align: center; margin-bottom: 1.25rem; }
 .sub { margin: 0.25rem 0 0; color: var(--hint); font-size: 0.9375rem; }
@@ -89,7 +87,7 @@ h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
     .sidebar { position: static; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; border-right: 0; border-bottom: 1px solid var(--border); }
     .nav { flex-direction: row; flex: 1; }
     .nav-link { flex: 1; min-height: 2.75rem; }
-    .nav-link small, .side-foot { display: none; }
+    .nav-link small { display: none; }
     .content { padding: 1rem; }
 }
 @media (max-width: 26rem) {
@@ -225,9 +223,9 @@ h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
 .trace th:first-child, .trace td:first-child { text-align: left; }
 .trace td.waited { color: var(--gold); font-weight: 600; }
 
-.atm-util { display: flex; flex-direction: column; gap: 0.5rem; }
-.atm-util-row { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 4.5rem; align-items: center; gap: 0.75rem; font-size: 0.875rem; color: var(--muted); }
-.atm-util-row strong { text-align: right; font-variant-numeric: tabular-nums; }
+.server-util { display: flex; flex-direction: column; gap: 0.5rem; }
+.server-util-row { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 4.5rem; align-items: center; gap: 0.75rem; font-size: 0.875rem; color: var(--muted); }
+.server-util-row strong { text-align: right; font-variant-numeric: tabular-nums; }
 
 .gantt { display: flex; flex-direction: column; gap: 0.5rem; }
 .g-row { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) 3rem; align-items: center; gap: 0.75rem; }
@@ -245,6 +243,15 @@ h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
 .g-legend span { display: inline-flex; align-items: center; gap: 0.375rem; }
 .g-legend i { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 0.2rem; }
 .g-legend i.idle { background: rgba(148, 163, 184, 0.35); }
+
+/* simulator: trace table and Gantt chart side by side under the form/results */
+.sim-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; margin-top: 1.25rem; }
+.sim-row .log .table-wrap { max-height: 32rem; }
+.trace th, .trace td { padding: 0.375rem 0.5rem; }
+.trace th { letter-spacing: 0; }
+@media (max-width: 72rem) {
+    .sim-row { grid-template-columns: minmax(0, 1fr); }
+}
 
 .blazor-error-boundary { background: #b32121; padding: 1rem; color: white; }
 .blazor-error-boundary::after { content: "An error has occurred."; }

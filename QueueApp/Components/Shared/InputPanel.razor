@@ -1,4 +1,4 @@
-@* Model, output unit, number of ATMs and the two distributions (Queueing Model page). *@
+@* Model, output unit, number of servers and the two distributions (Queueing Model page). *@
 <div class="fld">
     <span class="fld-lbl">Model</span>
     <Seg Options="QueueForm.Models" Value="@Form.Model" ValueChanged="ChangeModel" Label="Model" />
@@ -10,14 +10,14 @@
     </div>
     @if (Form.Multi)
     {
-        <NumField Label="Number of ATMs (c)" @bind-Value="Form.Servers" Step="1" Invalid="Form.ServersBad" />
+        <NumField Label="Number of servers (c)" @bind-Value="Form.Servers" Step="1" Invalid="Form.ServersBad" />
     }
 </div>
 
-<DistFields Form="Form" D="Form.Arrival" Title="Customer arrivals" Symbol="λ" FixedName="Poisson"
+<DistFields Form="Form" D="Form.Arrival" Title="Arrival time" Symbol="λ"
             IconName="people" Options="Form.Opts.Arrival" />
-<DistFields Form="Form" D="Form.Service" Title="ATM service" Symbol="μ" FixedName="Exponential"
-            IconName="atm" Options="Form.Opts.Service" />
+<DistFields Form="Form" D="Form.Service" Title="Service time" Symbol="μ"
+            IconName="server" Options="Form.Opts.Service" />
 
 @code {
     [Parameter, EditorRequired] public QueueForm Form { get; set; } = default!;

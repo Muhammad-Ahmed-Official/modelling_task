@@ -5,7 +5,7 @@ All formulas used by the app, in the order the code applies them.
 - **Queueing Model** page: `QueueApp/Core/QueueCalculator.cs`
 - **Simulator** page: `QueueApp/Core/QueueSimulator.cs`
 
-Notation: λ = arrival rate, μ = service rate (per server), c = number of servers (ATMs),
+Notation: λ = arrival rate, μ = service rate (per server), c = number of servers,
 E[A] / σa² = mean / variance of the inter-arrival time, E[S] / σs² = mean / variance of the service time.
 
 ---
@@ -42,13 +42,18 @@ Times are divided by (minutes per unit), variances by (minutes per unit)².
 ρ = λ / (c·μ)          (c = 1 for single-server models)
 ```
 
-The system is **stable only if ρ < 1**. If ρ ≥ 1 no metrics are calculated and the page suggests:
+The system is **stable only if ρ < 1**. If ρ ≥ 1 no metrics are calculated and the page suggests
+(ρ within 10⁻⁹ of 1 also counts as unstable, so unit-conversion rounding cannot turn ρ = 1 into 0.9999999999999998):
 
 ```
-increase service rate : μ > λ / c
-add servers           : c ≥ ⌊λ/μ⌋ + 1
-reduce arrival rate   : λ < c·μ
+shorten the service time   : mean service time < c / λ          (same as μ > λ/c)
+add servers                : c ≥ ⌊λ/μ⌋ + 1, same service time   (M/M/c, M/G/c or G/G/c)
+lengthen the arrival time  : mean inter-arrival time > 1 / (c·μ)  (same as λ < c·μ)
 ```
+
+The suggestions are given as **times**, the same quantity the input boxes take, and each one alone is enough.
+Example (M/M/1, arrival 0.1 hr, service 2.1 hr, ρ = 21): service time < 0.1 hr, or c ≥ 22 with service still 2.1 hr,
+or arrival time > 2.1 hr.
 
 ρ ≥ 0.8 is flagged as "heavily loaded".
 
@@ -106,6 +111,20 @@ W   = Wq + E[S]
 L   = λ·W
 P₀  = 1 − ρ
 ```
+
+### G/G/c — Allen–Cunneen (approximation)
+
+```
+Ca² = σa² / E[A]²,   Cs² = σs² / E[S]²
+a, P₀, Pc   = as in M/M/c
+Wq(M/M/c)   = Pc / (c·μ − λ)
+Wq          = Wq(M/M/c) · (Ca² + Cs²) / 2
+Lq          = λ·Wq
+W           = Wq + E[S]
+L           = λ·W
+```
+
+With c = 1 this is exactly Kingman (G/G/1); with Poisson arrivals (Ca² = 1) it is exactly M/G/c.
 
 ---
 
@@ -175,7 +194,7 @@ Avg turnaround (W)      = Σ Turnaround / n
 Avg queue length (Lq)   = Σ Wait / T          (time-average number waiting)
 Avg number in system (L)= Σ Turnaround / T
 Server utilization (ρ)  = Σ Service / (c·T)
-Utilization of ATM k    = Σ Service on ATM k / T
+Utilization of server k = Σ Service on server k / T
 Customers who waited    = count(Wait > 0)
 Maximum queue length    = max of the waiting-line size (+1 when a waiting customer arrives, −1 when they start)
 Total simulated time    = T

@@ -1,9 +1,10 @@
-﻿// Queueing calculator core: M/M/1, M/M/c, M/G/1, M/G/c, G/G/1.
+﻿// Queueing calculator core: M/M/1, M/M/c, M/G/1, M/G/c, G/G/1, G/G/c.
 //   M/M/1  exact formulas
 //   M/M/c  Erlang C
 //   M/G/1  Pollaczek-Khinchin
 //   M/G/c  Allen-Cunneen approximation
 //   G/G/1  Kingman approximation
+//   G/G/c  Allen-Cunneen approximation
 // Returns the steps as data (formula + substitution + value) so the UI can show the working.
 
 using System.Globalization;
@@ -25,7 +26,7 @@ public record Result(
 
 /// Headline numbers. Rates are per output unit, times in the output unit.
 /// Lq/Wq/L/W/P0 are null when the system is unstable.
-/// Pc = Erlang C probability of waiting (M/M/c, M/G/c); Ca2/Cs2 = squared coefficients of variation.
+/// Pc = Erlang C probability of waiting (M/M/c, M/G/c, G/G/c); Ca2/Cs2 = squared coefficients of variation.
 public record Metrics(double Lambda, double Mu, double Rho, int Servers = 1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Lq = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Wq = null,
@@ -47,12 +48,17 @@ public enum DistKind { Exponential, Gamma, Uniform, Normal, Deterministic, Gener
 public record DistSpec(DistKind Kind, double Mean, double Var,
     double K = 0, double Theta = 0, double Min = 0, double Max = 0);
 
-/// Model: "MM1" | "MMC" | "MG1" | "MGC" | "GG1" ; Unit: 1 = hours, 2 = minutes, 3 = seconds
+/// Model: "MM1" | "MMC" | "MG1" | "MGC" | "GG1" | "GGC" ; Unit: 1 = hours, 2 = minutes, 3 = seconds
 public record ParsedInput(string Model, int Unit, DistSpec Arrival, DistSpec Service, int Servers = 1);
 
 public static class QueueCalculator
 {
     public const int MaxServers = 50;
+
+    /// Unit conversions (e.g. 0.009 hr -> 0.54 min) can leave ρ a hair below 1 when it is exactly 1,
+    /// so anything within this tolerance of 1 is treated as unstable.
+    public const double Epsilon = 1e-9;
+    public static bool IsUnstable(double rho) => rho >= 1.0 - Epsilon;
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     // 32.000000 -> 32 , 0.125000 -> 0.125
@@ -65,7 +71,7 @@ public static class QueueCalculator
         return s;
     }
 
-    public static bool IsMulti(string model) => model is "MMC" or "MGC";
+    public static bool IsMulti(string model) => model is "MMC" or "MGC" or "GGC";
 
     public static string ModelName(string model, int c) => model switch
     {
@@ -140,7 +146,7 @@ public static class QueueCalculator
         if (c == 1) Show("ρ", "λ/μ", sl + "/" + sm, rho, "");
         else Show("ρ", "λ/(c·μ)", sl + "/(" + sc + "·" + sm + ")", rho, "");
 
-        if (rho >= 1.0)
+        if (IsUnstable(rho))
             return new Result(false, name, tu, steps, Error:
                 "The system is unstable: utilization ρ = " + Fmt(rho) +
                 " is not below 1, so the queue grows without limit and no steady state exists.",
@@ -200,6 +206,34 @@ public static class QueueCalculator
                 Show("P₀", "1-ρ", "1-" + sr, 1 - rho, "");
                 m = new Metrics(lam, mu, rho, 1, Lq, Wq, L, W, 1 - rho);
                 method = "Pollaczek-Khinchin formula (exact)";
+                break;
+            }
+            case "GGC":
+            {
+                double Ca2 = va / (ma * ma);
+                double Cs2 = vs / (ms * ms);
+                double a = lam / mu;
+                var (P0, Pc) = ErlangC(a, c);
+                double WqMM = Pc / (c * mu - lam);
+                double Wq = WqMM * (Ca2 + Cs2) / 2;
+                double Lq = lam * Wq;
+                double W = Wq + ms;
+                double L = lam * W;
+                string sa = Fmt(a);
+                Show("σa²", "Var[inter-arrival time]", "", va, tu + "²");
+                Show("σs²", "Var[service time]", "", vs, tu + "²");
+                Show("Ca²", "σa²/E[A]²", Fmt(va) + "/" + Fmt(ma) + "²", Ca2, "");
+                Show("Cs²", "σs²/E[S]²", Fmt(vs) + "/" + Fmt(ms) + "²", Cs2, "");
+                Show("a", "λ/μ", sl + "/" + sm, a, "");
+                Show("P₀", "[Σₙ₌₀^(c-1) aⁿ/n! + (aᶜ/c!)·c/(c-a)]⁻¹", "a = " + sa + ", c = " + sc, P0, "");
+                Show("Pc", "(aᶜ/c!)·c/(c-a)·P₀", "(" + sa + "^" + sc + "/" + sc + "!)·" + sc + "/(" + sc + "-" + sa + ")·" + Fmt(P0), Pc, "");
+                Show("Wq(M/M/c)", "Pc/(c·μ-λ)", Fmt(Pc) + "/(" + sc + "·" + sm + "-" + sl + ")", WqMM, tu);
+                Show("Wq", "Wq(M/M/c)·(Ca²+Cs²)/2", Fmt(WqMM) + "·(" + Fmt(Ca2) + "+" + Fmt(Cs2) + ")/2", Wq, tu);
+                Show("Lq", "λ·Wq", sl + "·" + Fmt(Wq), Lq, CustUnit(Lq));
+                Show("W", "Wq + 1/μ", Fmt(Wq) + " + 1/" + sm, W, tu);
+                Show("L", "λ·W", sl + "·" + Fmt(W), L, CustUnit(L));
+                m = new Metrics(lam, mu, rho, c, Lq, Wq, L, W, P0, Pc, Ca2: Ca2, Cs2: Cs2);
+                method = $"G/G/{c} queue (Allen-Cunneen approximation)";
                 break;
             }
             case "MGC":
@@ -372,8 +406,8 @@ public static class QueueCalculator
     {
         if (j.ValueKind != JsonValueKind.Object) throw new InputException("Input must be a JSON object");
         string model = GetString(j, "model", "");
-        if (model is not ("MM1" or "MMC" or "MG1" or "MGC" or "GG1"))
-            throw new InputException("model must be \"MM1\", \"MMC\", \"MG1\", \"MGC\" or \"GG1\"");
+        if (model is not ("MM1" or "MMC" or "MG1" or "MGC" or "GG1" or "GGC"))
+            throw new InputException("model must be \"MM1\", \"MMC\", \"MG1\", \"MGC\", \"GG1\" or \"GGC\"");
         int unit = GetString(j, "outputUnit", "") switch
         {
             "hour" => 1,

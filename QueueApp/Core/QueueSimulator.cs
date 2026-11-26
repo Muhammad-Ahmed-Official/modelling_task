@@ -1,4 +1,4 @@
-﻿// Stochastic (discrete-event) simulation of a FCFS queue with c identical servers (ATMs).
+﻿// Stochastic (discrete-event) simulation of a FCFS queue with c identical servers.
 //
 // M arrivals: a Poisson CDF lookup table is built for λ (k = 0, 1, 2 … until the cumulative
 //             probability reaches 0.99999). One customer is simulated per row of that table.

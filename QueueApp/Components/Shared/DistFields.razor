@@ -7,7 +7,6 @@
     <legend>
         <Icon Name="@IconName" />
         @Title <span class="sym">@Symbol</span>
-        @if (Options is null) { <span class="tag">@FixedName</span> }
     </legend>
 
     @if (Options is not null)
@@ -21,16 +20,15 @@
         case "exponential" or "poisson":
             <div class="row-fields">
                 <NumField Label="Mean Time" @bind-Value="D.Value" Invalid="Form.Bad(D.Value)" />
-                <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Per" />
+                <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
             </div>
             break;
         case "gamma":
             <div class="row-fields">
                 <NumField Label="Shape k" @bind-Value="D.K" Invalid="Form.Bad(D.K)" />
                 <NumField Label="Scale θ" @bind-Value="D.Theta" Invalid="Form.Bad(D.Theta)" />
-                <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.ThetaUnit" />
+                <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
             </div>
-            <p class="hint">mean = k·θ, σ² = k·θ²</p>
             break;
         case "normal":
             <div class="row-fields">
@@ -38,14 +36,12 @@
                 <NumField Label="Std dev σ" @bind-Value="D.Sd" Invalid="Form.BadNonNeg(D.Sd)" />
                 <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
             </div>
-            <p class="hint">mean = mean, σ² = σ²</p>
             break;
         case "deterministic":
             <div class="row-fields">
                 <NumField Label="Constant time" @bind-Value="D.Const" Invalid="Form.Bad(D.Const)" />
                 <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
             </div>
-            <p class="hint">mean = constant, σ² = 0</p>
             break;
         case "general":
             <div class="row-fields">
@@ -53,7 +49,6 @@
                 <NumField Label="Variance σ²" @bind-Value="D.Var" Invalid="Form.BadNonNeg(D.Var)" />
                 <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
             </div>
-            <p class="hint">Any distribution given by its mean and variance (variance in unit²)</p>
             break;
         default:
             <div class="row-fields">
@@ -61,7 +56,6 @@
                 <NumField Label="Max" @bind-Value="D.Max" Invalid="maxBad" />
                 <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
             </div>
-            <p class="hint">mean = (max+min)/2, σ² = (max−min)²/12</p>
             break;
     }
 </fieldset>
@@ -71,7 +65,6 @@
     [Parameter, EditorRequired] public DistState D { get; set; } = default!;
     [Parameter] public string Title { get; set; } = "";
     [Parameter] public string Symbol { get; set; } = "";
-    [Parameter] public string FixedName { get; set; } = "";
     [Parameter] public string IconName { get; set; } = "";
     [Parameter] public string[]? Options { get; set; }
 }
