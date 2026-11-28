@@ -1,0 +1,88 @@
+@* One value per bar, with an optional dashed average line. Hover a bar for its value.
+   Groups (1/2/3) colour each bar by priority and add a legend. *@
+@{
+    const double W = 640, H = 240, L = 48, R = 12, T = 14, B = 34;
+    double pw = W - L - R, ph = H - T - B;
+    int n = Values.Count;
+    double max = Values.Count > 0 ? Values.Max(v => v.Value) : 0;
+    double step = ChartMath.NiceStep(Math.Max(max, 1e-9), 5);
+    double yMax = Math.Max(step, Math.Ceiling(max / step - 1e-9) * step);
+    double slot = n > 0 ? pw / n : pw;
+    double gap = slot > 6 ? 2 : 0;
+    double bw = Math.Clamp(slot - gap, 0.5, 26); // thin marks, centred in their slot
+    double Y(double v) => T + ph - v / yMax * ph;
+    double avg = n > 0 ? Values.Average(v => v.Value) : 0;
+    int labelEvery = Math.Max(1, (int)Math.Ceiling(n / 12.0));
+}
+<figure class="card chart">
+    <figcaption class="chart-head">
+        <h3>@Title</h3>
+        <span class="chart-meta">
+            @if (ShowAvg)
+            {
+                <span class="chart-stat">avg <strong>@Ui.Num(avg)</strong> @Unit</span>
+            }
+            @if (Groups is not null && ShowLegend)
+            {
+                <span class="chart-legend">
+                    @for (int p = 1; p <= 3; p++)
+                    {
+                        <span><i class="p@(p)"></i>P@(p)</span>
+                    }
+                </span>
+            }
+        </span>
+    </figcaption>
+    <svg viewBox="0 0 @W @H" role="img" aria-label="@($"{Title}: average {Ui.Num(avg)} {Unit}")">
+        @* recessive grid + y-axis labels *@
+        @for (double t = 0; t <= yMax + 1e-9; t += step)
+        {
+            <g>
+                <line class="c-grid" x1="@L" x2="@(W - R)" y1="@ChartMath.F(Y(t))" y2="@ChartMath.F(Y(t))" />
+                <text class="c-tick" x="@(L - 6)" y="@ChartMath.F(Y(t) + 4)" text-anchor="end">@Ui.Smart(t, 2)</text>
+            </g>
+        }
+
+        @for (int i = 0; i < n; i++)
+        {
+            var (label, v, tip) = Values[i];
+            double x = L + i * slot + (slot - bw) / 2, y = Y(v), h = T + ph - y;
+            <g class="c-mark">
+                <title>@tip</title>
+                <rect class="c-hit" x="@ChartMath.F(L + i * slot)" y="@T" width="@ChartMath.F(slot)" height="@ph" />
+                @if (h > 0.01)
+                {
+                    <path class="c-bar @(Groups is { } gs && i < gs.Count ? $"p{gs[i]}" : "")" d="@ChartMath.TopRounded(x, y, bw, h)" />
+                }
+            </g>
+            @if (i % labelEvery == 0)
+            {
+                <g><text class="c-tick" x="@ChartMath.F(L + (i + 0.5) * slot)" y="@(H - B + 16)" text-anchor="middle">@label</text></g>
+            }
+        }
+
+        @* average reference line *@
+        @if (n > 0 && ShowAvg)
+        {
+            <g>
+                <line class="c-avg" x1="@L" x2="@(W - R)" y1="@ChartMath.F(Y(avg))" y2="@ChartMath.F(Y(avg))" />
+                <text class="c-avg-lbl" x="@(W - R)" y="@ChartMath.F(Y(avg) - 5)" text-anchor="end">avg</text>
+            </g>
+        }
+        <line class="c-axis" x1="@L" x2="@(W - R)" y1="@(T + ph)" y2="@(T + ph)" />
+        <text class="c-axis-title" x="@(L + pw / 2)" y="@(H - 2)" text-anchor="middle">@XTitle</text>
+        <text class="c-axis-title" x="12" y="@(T + ph / 2)" text-anchor="middle" transform="rotate(-90 12 @(T + ph / 2))">@Unit</text>
+    </svg>
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Unit { get; set; } = "";
+    [Parameter] public string XTitle { get; set; } = "Customer";
+    /// (x label, value, tooltip text)
+    [Parameter, EditorRequired] public List<(string Label, double Value, string Tip)> Values { get; set; } = [];
+    /// Optional priority (1, 2, 3) of each bar: colours the bars and shows a legend.
+    [Parameter] public List<int>? Groups { get; set; }
+    [Parameter] public bool ShowAvg { get; set; } = true;
+    [Parameter] public bool ShowLegend { get; set; } = true;
+}

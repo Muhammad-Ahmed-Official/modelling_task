@@ -34,7 +34,7 @@ public class QueueForm
         ["deterministic"] = "Constant", ["general"] = "Mean & var",
     };
 
-    static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "general"];
+    static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "normal", "general"];
 
     // null = fixed (Poisson arrivals / exponential service), no choice shown
     public static readonly Dictionary<string, DistOpts> DistOptions = new()
@@ -43,8 +43,8 @@ public class QueueForm
         ["MMC"] = new(null, null),
         ["MG1"] = new(null, GeneralService),
         ["MGC"] = new(null, GeneralService),
-        ["GG1"] = new(["poisson", "gamma", "uniform", "general"], GeneralService),
-        ["GGC"] = new(["poisson", "gamma", "uniform", "general"], GeneralService),
+        ["GG1"] = new(["poisson", "gamma", "uniform", "normal", "general"], GeneralService),
+        ["GGC"] = new(["poisson", "gamma", "uniform", "normal", "general"], GeneralService),
     };
 
     public static readonly (string Value, string Label)[] OutputUnits =
@@ -113,9 +113,9 @@ public class QueueForm
                 return (null, $"Number of servers (c): enter a whole number from 1 to {QueueCalculator.MaxServers}.");
             servers = c;
         }
-        var a = BuildParams(Arrival, "Arrival time");
+        var a = BuildParams(Arrival, "Arrival Process");
         if (a is string ea) return (null, ea);
-        var s = BuildParams(Service, "Service time");
+        var s = BuildParams(Service, "Service Process");
         if (s is string es) return (null, es);
 
         return (JsonSerializer.SerializeToElement(new
@@ -164,49 +164,54 @@ public class QueueForm
 /// Simulator settings and last run, kept so they survive switching pages.
 public class SimState
 {
-    public static readonly (string Value, string Label)[] Models =
-        [("MM1", "M/M/1"), ("MMC", "M/M/c")];
+    public static readonly (string Value, string Label)[] Models = QueueForm.Models;
 
-    /// General distributions: name -> (first parameter, second parameter or null)
-    public static readonly Dictionary<string, (string P1, string? P2)> GeneralDists = new()
-    {
-        ["exponential"] = ("Mean", null),
-        ["uniform"] = ("Min (a)", "Max (b)"),
-        ["gamma"] = ("Mean", "Variance"),
-    };
+    /// General (G) distribution choices, the same as on the Queueing Model page.
+    public static readonly string[] GeneralArrival = ["poisson", "gamma", "uniform", "normal", "general"];
+    public static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "normal", "general"];
 
-    public static readonly Dictionary<string, string> GeneralLabels = new()
-    {
-        ["exponential"] = "Exponential", ["uniform"] = "Uniform", ["gamma"] = "Gamma",
-    };
+    /// The simulator draws gamma times as −θ·ln(RN₁·…·RNₖ), so k must be a whole number.
+    public const int MaxShape = 100;
 
     public string Model = "MM1";
     public string Unit = "hour";          // simulation time unit: hour | minute | second
     // all input boxes start empty
     public string Servers = "";
-    public SimDist Arrival = new("rate", "", "uniform", "", "");
-    public SimDist Service = new("mean", "", "uniform", "", "");
+    public SimDist Arrival = new("poisson");
+    public SimDist Service = new("exponential");
     public string Customers = "";
     public string Seed = "";
     public bool Round = true;
+    /// Assign each customer a random priority 1–3 and serve by priority (non-preemptive).
+    public bool Priority;
 
     public bool Submitted;
     public SimResult? Result;
 
+    public void ChangeModel(string m)
+    {
+        Model = m;
+        if (!GeneralArrival.Contains(Arrival.Dist)) Arrival.Dist = GeneralArrival[0];
+        if (!GeneralService.Contains(Service.Dist)) Service.Dist = GeneralService[0];
+        Submitted = false;
+    }
+
     public void Reset()
     {
         Model = "MM1"; Unit = "hour"; Servers = "";
-        Arrival = new("rate", "", "uniform", "", "");
-        Service = new("mean", "", "uniform", "", "");
-        Customers = ""; Seed = ""; Round = true;
+        Arrival = new("poisson");
+        Service = new("exponential");
+        Customers = ""; Seed = ""; Round = true; Priority = false;
         Submitted = false; Result = null;
     }
 }
 
-/// One simulator distribution: Kind/Value for M (rate or mean time), Dist/P1/P2 for G.
-public class SimDist(string kind, string value, string dist, string p1, string p2)
+/// One simulator distribution, raw text from the fields.
+/// Value = mean time (M, exponential, Poisson); the rest are the G parameters.
+public class SimDist(string dist)
 {
-    public string Kind = kind, Value = value, Dist = dist, P1 = p1, P2 = p2;
+    public string Dist = dist;
+    public string Value = "", K = "", Theta = "", Min = "", Max = "", Mean = "", Sd = "", Var = "";
     /// Unit of the times typed in this box ("hour" | "minute" | "second"); converted to the simulation unit.
     public string Unit = "hour";
 }

@@ -1,0 +1,69 @@
+@* A count that changes at event times (e.g. queue length), drawn as a step line with a light fill. *@
+@{
+    const double W = 640, H = 240, L = 48, R = 12, T = 14, B = 34;
+    double pw = W - L - R, ph = H - T - B;
+    double tMax = Math.Max(Points.Count > 0 ? Points[^1].T : 0, 1e-9);
+    int qMax = Math.Max(Points.Count > 0 ? Points.Max(p => p.Q) : 0, 1);
+    int yStep = Math.Max(1, (int)ChartMath.NiceStep(qMax, 5));
+    int yMax = (int)Math.Ceiling((double)qMax / yStep) * yStep;
+    double xStep = ChartMath.NiceStep(tMax, 8);
+    double X(double t) => L + t / tMax * pw;
+    double Y(double q) => T + ph - q / yMax * ph;
+
+    // step path: horizontal at the current level, vertical at each change
+    var line = new System.Text.StringBuilder();
+    for (int i = 0; i < Points.Count; i++)
+    {
+        var (t, q) = Points[i];
+        if (i == 0) line.Append($"M{ChartMath.F(X(t))},{ChartMath.F(Y(q))}");
+        else line.Append($" H{ChartMath.F(X(t))} V{ChartMath.F(Y(q))}");
+    }
+    string path = line.ToString();
+    string area = Points.Count > 0 ? $"{path} V{ChartMath.F(T + ph)} H{ChartMath.F(X(Points[0].T))} Z" : "";
+}
+<figure class="card chart">
+    <figcaption class="chart-head">
+        <h3>@Title</h3>
+        <span class="chart-stat">max <strong>@qMax</strong> · time-avg <strong>@Ui.Num(Average)</strong></span>
+    </figcaption>
+    <svg viewBox="0 0 @W @H" role="img" aria-label="@($"{Title}: maximum {qMax}, time-average {Ui.Num(Average)}")">
+        @for (int q = 0; q <= yMax; q += yStep)
+        {
+            <g>
+                <line class="c-grid" x1="@L" x2="@(W - R)" y1="@ChartMath.F(Y(q))" y2="@ChartMath.F(Y(q))" />
+                <text class="c-tick" x="@(L - 6)" y="@ChartMath.F(Y(q) + 4)" text-anchor="end">@q</text>
+            </g>
+        }
+        @for (double t = 0; t <= tMax + 1e-9; t += xStep)
+        {
+            <g><text class="c-tick" x="@ChartMath.F(X(t))" y="@(H - B + 16)" text-anchor="middle">@Ui.Smart(t, 2)</text></g>
+        }
+
+        <path class="c-area" d="@area" />
+        <path class="c-line" d="@path" />
+
+        @* hover targets: one per constant segment *@
+        @for (int i = 0; i + 1 < Points.Count; i++)
+        {
+            var (t0, q) = Points[i];
+            var t1 = Points[i + 1].T;
+            if (t1 - t0 <= 1e-12) continue;
+            <g class="c-mark">
+                <title>@($"{Ui.Smart(t0, 2)} – {Ui.Smart(t1, 2)} {Unit}: {q} waiting")</title>
+                <rect class="c-hit" x="@ChartMath.F(X(t0))" y="@T" width="@ChartMath.F(X(t1) - X(t0))" height="@ph" />
+            </g>
+        }
+
+        <line class="c-axis" x1="@L" x2="@(W - R)" y1="@(T + ph)" y2="@(T + ph)" />
+        <text class="c-axis-title" x="@(L + pw / 2)" y="@(H - 2)" text-anchor="middle">Time (@Unit)</text>
+        <text class="c-axis-title" x="12" y="@(T + ph / 2)" text-anchor="middle" transform="rotate(-90 12 @(T + ph / 2))">customers</text>
+    </svg>
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Unit { get; set; } = "";
+    /// (time, count from this time on); the last point marks the end of the run
+    [Parameter, EditorRequired] public List<(double T, int Q)> Points { get; set; } = [];
+    [Parameter] public double Average { get; set; }
+}

@@ -1,0 +1,108 @@
+@page "/"
+@layout HomeLayout
+
+<PageTitle>Bank AL Habib — ATM Queuing System</PageTitle>
+
+<div class="home">
+    @* ---------- top bar ---------- *@
+    <header class="topbar">
+        <div class="wrap topbar-inner">
+            <div class="brand-row">
+                <span class="emblem"><Icon Name="bank" Size="22" /></span>
+                <span class="brand-text">
+                    <strong>Bank AL Habib</strong>
+                </span>
+            </div>
+            <span class="course-chip">
+                <Icon Name="book" Size="16" />
+                <span>BSCS-557 | Modelling and Simulation</span>
+            </span>
+        </div>
+    </header>
+
+    <main class="wrap page">
+        @* ---------- hero banner ---------- *@
+        <section class="hero-card">
+            <div class="hero-copy">
+                <div class="intro">
+                    <h1>ATM Queuing <span class="accent">System</span></h1>
+                    <p>Observe customer queues at Bank AL Habib ATMs, calculate queuing metrics, and run interactive customer flow simulations.</p>
+                </div>
+
+                <div class="actions">
+                    <a class="action action-tonal" href="calculator">
+                        <Icon Name="calc" Size="22" />
+                        <span class="action-text">
+                            <strong>Queuing Calculator</strong>
+                            <small>Compute arrival rate, utilization, and wait times</small>
+                        </span>
+                    </a>
+
+                    <a class="action action-primary" href="simulator">
+                        <Icon Name="sim" Size="22" />
+                        <span class="action-text">
+                            <strong>Simulator</strong>
+                            <small>Run live multi-ATM queue simulation</small>
+                        </span>
+                    </a>
+                </div>
+            </div>
+
+            <figure class="hero-media">
+                <img src="images/bank-al-habib-branch.jpg" alt="Bank AL Habib PNS Karsaz branch in Karachi, with its ATM at the left" />
+            </figure>
+        </section>
+
+        @* ---------- group members ---------- *@
+        <section class="team">
+            <div class="team-head">
+                <div class="team-title">
+                    <h2>Group Members</h2>
+                    <p class="submitted">
+                        <Icon Name="school" Size="18" />
+                        <span class="submitted-label">Submitted To</span>
+                        <strong>Dr. Shaista Rais</strong>
+                    </p>
+                </div>
+                <span class="count">@Members.Length Members</span>
+            </div>
+
+            <ul class="roster">
+                @foreach (var (name, id) in Members)
+                {
+                    <li>
+                        <span class="avatar" aria-hidden="true">@Initials(name)</span>
+                        <span class="who">
+                            <span class="name">@name</span>
+                            <span class="sid">@id</span>
+                        </span>
+                    </li>
+                }
+            </ul>
+        </section>
+    </main>
+
+    <footer class="foot">
+        <div class="wrap foot-inner">
+            <span>@@2026 · Department of Computer Science · University of Karachi</span>
+            <span class="foot-accent">Bank AL Habib ATM Environment</span>
+        </div>
+    </footer>
+</div>
+
+@code {
+    static readonly (string Name, string Id)[] Members =
+    [
+        ("Muhammad Ahmed", "B23110006082"),
+        ("Ahmed Abbasi", "B23110006007"),
+        ("Muhammad Huzaifa", "B23110006102"),
+        ("Muzammil Hussain", "B23110006130"),
+        ("Junaid", "B22110006065"),
+        ("Mehak Tariq", "B23110006066"),
+        ("Aleeza Fatima", "B23110006008"),
+        ("Anum Rafiq", "B23110006015"),
+    ];
+
+    static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => char.ToUpperInvariant(p[0])));
+}

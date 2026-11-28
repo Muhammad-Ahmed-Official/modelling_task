@@ -1,12 +1,14 @@
-﻿@page "/"
+﻿@page "/calculator"
 @inject QueueForm Form
+
+@using Microsoft.AspNetCore.Components.Sections
 
 <PageTitle>Queueing Calculator</PageTitle>
 
-<div class="page-head">
-    <h1>Queueing Calculator</h1>
-    <p class="sub">Steady-state results for M/M/1, M/M/c, M/G/1, M/G/c, G/G/1 and G/G/c queues.</p>
-</div>
+<SectionContent SectionName="page-title">
+    <h1 class="app-page-title">Queueing Calculator</h1>
+    <p class="app-page-sub">Steady-state results for M/M/1, M/M/c, M/G/1, M/G/c, G/G/1 and G/G/c queues.</p>
+</SectionContent>
 
 <div class="layout">
     @* ---------- left: inputs ---------- *@
@@ -78,21 +80,9 @@
                         }
                     </div>
                 </div>
-
-                <div class="insights">
-                    <h3>Insights</h3>
-                    <ul>
-                        <li>@r.Method</li>
-                        <li>Average @Ui.Num(m.Lq, 2) customers waiting</li>
-                        <li>Average wait time: @Ui.Num(m.Wq) @tu</li>
-                        <li>System utilization: @Ui.Num(m.Rho * 100, 1)%</li>
-                    </ul>
-                </div>
-
-                <p class="hint">λ = @Ui.Num(m.Lambda) · μ = @Ui.Num(m.Mu) customers @Ui.Per(r.Unit).
-                    Want to see it happen? Run it in the <a href="simulator">Stochastic Simulation</a>.</p>
             </section>
 
+            @FormulaSheet(r)
         }
         else if (Form.CalcResult is { Ok: false, Metrics: { } u } bad)
         {
@@ -153,6 +143,34 @@
 
 @code {
     string? error;
+
+    // Every formula used, with the numbers substituted (includes each distribution's pdf, mean and variance)
+    RenderFragment FormulaSheet(Result r) => __builder =>
+    {
+        if (r.Steps is not { Count: > 0 } steps) return;
+        <section class="card result">
+            <div class="result-head">
+                <h2>Formula sheet</h2>
+                <span class="badge">@r.Model</span>
+            </div>
+            <div class="table-wrap">
+                <table class="cmp steps">
+                    <thead><tr><th>Symbol</th><th>Formula</th><th>Substitution</th><th class="r">Value</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in steps)
+                        {
+                            <tr>
+                                <td class="sym-cell">@s.Symbol</td>
+                                <td class="mono">@s.Formula</td>
+                                <td class="mono muted-cell">@s.Substitution</td>
+                                <td class="num">@s.Value <span class="hint">@s.Unit</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    };
 
     // multi-server version of a single-server model, for the "add more servers" suggestion
     string? MultiModel => Form.Model switch { "MM1" => "M/M/c", "MG1" => "M/G/c", "GG1" => "G/G/c", _ => null };

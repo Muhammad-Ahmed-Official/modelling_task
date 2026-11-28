@@ -146,6 +146,60 @@ public static class QueueCalculator
         if (c == 1) Show("ρ", "λ/μ", sl + "/" + sm, rho, "");
         else Show("ρ", "λ/(c·μ)", sl + "/(" + sc + "·" + sm + ")", rho, "");
 
+        // Formula sheet rows for one distribution: its pdf, mean and variance (all in the output unit).
+        void DistSteps(string sub, DistSpec d, double mean, double var)
+        {
+            string X = sub == "a" ? "A" : "S";
+            string who = sub == "a" ? "inter-arrival time" : "service time";
+            string E = "E[" + X + "]", V = "σ" + sub + "²", mS = Fmt(mean), u2 = tu + "²";
+            void Pdf(string formula, string subst, string label) =>
+                steps.Add(new Step("f(x)", formula, subst, label, who));
+            switch (d.Kind)
+            {
+                case DistKind.Normal:
+                {
+                    double sd = Math.Sqrt(var);
+                    Pdf("(1/(σ·√(2π)))·e^(−(x−μ)²/(2σ²))", "μ = " + mS + ", σ = " + Fmt(sd), "Normal");
+                    Show(E, "μ", mS, mean, tu);
+                    Show(V, "σ²", Fmt(sd) + "²", var, u2);
+                    break;
+                }
+                case DistKind.Uniform:
+                {
+                    string a = Fmt(d.Min / f), b = Fmt(d.Max / f);
+                    Pdf("1/(b−a),  a ≤ x ≤ b", "a = " + a + ", b = " + b, "Uniform");
+                    Show(E, "(a+b)/2", "(" + a + "+" + b + ")/2", mean, tu);
+                    Show(V, "(b−a)²/12", "(" + b + "−" + a + ")²/12", var, u2);
+                    break;
+                }
+                case DistKind.Gamma:
+                {
+                    string k = Fmt(d.K), th = Fmt(d.Theta / f);
+                    Pdf("x^(k−1)·e^(−x/θ) / (Γ(k)·θ^k)", "k = " + k + ", θ = " + th, "Gamma");
+                    Show(E, "k·θ", k + "·" + th, mean, tu);
+                    Show(V, "k·θ²", k + "·" + th + "²", var, u2);
+                    break;
+                }
+                case DistKind.Exponential:
+                {
+                    string r = Fmt(1 / mean);
+                    Pdf("r·e^(−r·x),  r = 1/E[" + X + "]", "r = " + r, "Exponential");
+                    Show(E, "1/r", "1/" + r, mean, tu);
+                    Show(V, "E[" + X + "]²", mS + "²", var, u2);
+                    break;
+                }
+                case DistKind.Deterministic:
+                    Pdf("X = constant", "X = " + mS, "Constant");
+                    Show(E, "constant", mS, mean, tu);
+                    Show(V, "0 (no variation)", "", var, u2);
+                    break;
+                default: // General: mean and variance given directly
+                    Show(E, "given", mS, mean, tu);
+                    Show(V, "given", "", var, u2);
+                    break;
+            }
+        }
+
         if (IsUnstable(rho))
             return new Result(false, name, tu, steps, Error:
                 "The system is unstable: utilization ρ = " + Fmt(rho) +
@@ -197,7 +251,7 @@ public static class QueueCalculator
                 double Wq = Lq / lam;
                 double W = Wq + 1.0 / mu;
                 double L = lam * W;
-                Show("σs²", "Var[service time]", "", vs, tu + "²");
+                DistSteps("s", S, ms, vs);
                 Show("Lq", "(λ²·σs² + ρ²)/(2(1-ρ))",
                      "(" + sl + "²·" + Fmt(vs) + " + " + sr + "²)/(2(1-" + sr + "))", Lq, CustUnit(Lq));
                 Show("Wq", "Lq/λ", Fmt(Lq) + "/" + sl, Wq, tu);
@@ -220,8 +274,8 @@ public static class QueueCalculator
                 double W = Wq + ms;
                 double L = lam * W;
                 string sa = Fmt(a);
-                Show("σa²", "Var[inter-arrival time]", "", va, tu + "²");
-                Show("σs²", "Var[service time]", "", vs, tu + "²");
+                DistSteps("a", A, ma, va);
+                DistSteps("s", S, ms, vs);
                 Show("Ca²", "σa²/E[A]²", Fmt(va) + "/" + Fmt(ma) + "²", Ca2, "");
                 Show("Cs²", "σs²/E[S]²", Fmt(vs) + "/" + Fmt(ms) + "²", Cs2, "");
                 Show("a", "λ/μ", sl + "/" + sm, a, "");
@@ -247,7 +301,7 @@ public static class QueueCalculator
                 double W = Wq + ms;
                 double L = lam * W;
                 string sa = Fmt(a);
-                Show("σs²", "Var[service time]", "", vs, tu + "²");
+                DistSteps("s", S, ms, vs);
                 Show("Cs²", "σs²/E[S]²", Fmt(vs) + "/" + Fmt(ms) + "²", Cs2, "");
                 Show("a", "λ/μ", sl + "/" + sm, a, "");
                 Show("P₀", "[Σₙ₌₀^(c-1) aⁿ/n! + (aᶜ/c!)·c/(c-a)]⁻¹", "a = " + sa + ", c = " + sc, P0, "");
@@ -269,8 +323,8 @@ public static class QueueCalculator
                 double Lq = lam * Wq;
                 double W = Wq + ms;
                 double L = lam * W;
-                Show("σa²", "Var[inter-arrival time]", "", va, tu + "²");
-                Show("σs²", "Var[service time]", "", vs, tu + "²");
+                DistSteps("a", A, ma, va);
+                DistSteps("s", S, ms, vs);
                 Show("Ca²", "σa²/E[A]²", Fmt(va) + "/" + Fmt(ma) + "²", Ca2, "");
                 Show("Cs²", "σs²/E[S]²", Fmt(vs) + "/" + Fmt(ms) + "²", Cs2, "");
                 Show("Wq", "(ρ/(1-ρ))·((Ca²+Cs²)/2)·E[S]",

@@ -1,26 +1,30 @@
 @inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Sections
 
-<div class="shell">
-    <aside class="sidebar">
-        <a class="brand" href="">
-            <span class="brand-logo"><Icon Name="server" Size="26" /></span>
-            <span>
-                <strong>Queue Lab</strong>
-                <small>Queueing models</small>
+<div class="app">
+    <header class="app-bar">
+        <div class="app-bar-inner">
+            <div class="app-bar-left">
+                <a class="back-btn" href="" aria-label="Back to Home">
+                    <Icon Name="back" Size="18" />
+                    <span>Back</span>
+                </a>
+                <a class="app-brand" href="">
+                    <span class="app-emblem"><Icon Name="bank" Size="20" /></span>
+                    <span class="app-brand-text">
+                        <strong>Bank AL Habib</strong>
+                    </span>
+                </a>
+                <div class="app-page">
+                    <SectionOutlet SectionName="page-title" />
+                </div>
+            </div>
+            <span class="app-chip">
+                <Icon Name="book" Size="16" />
+                <span>BSCS-557 | Modelling and Simulation</span>
             </span>
-        </a>
-
-        <nav class="nav" aria-label="Main">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <Icon Name="calc" Size="20" />
-                <span>Queueing Model<small>Analytical formulas</small></span>
-            </NavLink>
-            <NavLink class="nav-link" href="simulator">
-                <Icon Name="sim" Size="20" />
-                <span>Stochastic Simulation<small>Event-by-event trace of an M/M/1 and M/M/c</small></span>
-            </NavLink>
-        </nav>
-    </aside>
+        </div>
+    </header>
 
     <main class="content">
         @Body

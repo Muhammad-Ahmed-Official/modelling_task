@@ -6,7 +6,7 @@
 <fieldset class="card stack-sm">
     <legend>
         <Icon Name="@IconName" />
-        @Title <span class="sym">@Symbol</span>
+        @Title @if (Symbol != "") { <span class="sym">@Symbol</span> }
     </legend>
 
     @if (Options is not null)
