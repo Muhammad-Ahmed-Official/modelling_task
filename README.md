@@ -116,16 +116,3 @@ formula.md                        Every formula used
 - **Simulator:** `Simulator.razor` collects inputs → `QueueSimulator.Run()` builds the Poisson table
   (or samples the G distribution) → generates arrival and service times → assigns each customer to a free server →
   returns a `SimResult` (customer list + measures) shown as a table and chart.
-
-Start with the two files marked ★. All the queueing logic is in them.
-
----
-
-## 5. JSON API (optional)
-
-`POST http://localhost:5000/api/calculate`
-
-`model` is one of `MM1`, `MMC`, `MG1`, `MGC`, `GG1`, `GGC`; the multi-server models also need `"servers": c`.
-Distributions:
-`poisson`/`exponential` (`mode`, `value`), `gamma` (`k`, `theta`, `thetaUnit`), `uniform` (`min`, `max`, `unit`),
-`normal` (`mean`, `sd`, `unit`), `deterministic` (`value`, `unit`), `general` (`mean`, `variance`, `unit`).
