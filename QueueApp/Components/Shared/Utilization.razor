@@ -4,7 +4,10 @@
         <strong>@Ui.Pct(Rho)</strong>
     </div>
     <div class="bar"><div style="width:@Ui.Css(Math.Min(Rho, 1) * 100)%"></div></div>
-    <div class="hint">@Caption</div>
+    @if (Caption != "")
+    {
+        <div class="hint">@Caption</div>
+    }
 </div>
 
 @code {

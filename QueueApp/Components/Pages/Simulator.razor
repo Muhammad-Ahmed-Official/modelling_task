@@ -108,8 +108,7 @@
                     <span class="badge">@R.ModelName</span>
                 </div>
 
-                <Utilization Rho="m.Utilization" Label="@(multi ? "Utilization per server" : "Utilization")"
-                             Caption="@($"ρ = ΣService/(c×T) · {Ui.Int(n)} customers")" />
+                <Utilization Rho="m.Utilization" Label="@(multi ? "Utilization per server" : "Utilization")" />
 
                 @if (R.TheoryRho >= 1)
                 {

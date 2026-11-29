@@ -2,3 +2,7 @@ bin/
 obj/
 .vs/
 *.user
+
+# local only, not on GitHub
+test.md
+tests/

@@ -40,12 +40,24 @@
                     <span class="badge">@r.Model</span>
                 </div>
 
-                <Utilization Rho="m.Rho" Label="@(m.Servers > 1 ? "Utilization per server" : "Utilization")"
-                             Caption="@($"ρ = λ/({m.Servers}×μ) = {Ui.Num(m.Lambda)}/({m.Servers}×{Ui.Num(m.Mu)}) · All servers idle (P₀) {Ui.Pct(m.P0)}")" />
+                <Utilization Rho="m.Rho" Label="@(m.Servers > 1 ? "Utilization per server" : "Utilization")" />
 
-                @if (m.Rho >= 0.8)
+                @if (m.Rho >= Target)
                 {
+                    var sc = m.Servers;
                     <p class="warn-chip">⚠ System is heavily loaded (ρ ≥ 0.8) — small changes in traffic cause long waits.</p>
+
+                    <h3>Suggestions to bring ρ below 80%</h3>
+                    <p class="hint">Apply any <strong>one</strong> of these and keep the other inputs as they are.
+                        Times are in @Ui.UnitWord(r.Unit); convert if your input box uses another unit.</p>
+                    <ul>
+                        <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(Target * sc / m.Lambda) @tu
+                            <span class="hint">(now @Ui.Num(1 / m.Mu) @tu · @Ui.OtherUnits(Target * sc / m.Lambda, r.Unit) · service rate μ &gt; @Ui.Num(m.Lambda / (Target * sc)) @Ui.Per(r.Unit))</span></li>
+                        <li><strong>Add more servers:</strong> number of servers c ≥ @(Math.Floor(m.Lambda / (Target * m.Mu) + QueueCalculator.Epsilon) + 1),
+                            same service time (@Ui.Num(1 / m.Mu) @tu)@if (MultiModel is { } mm) {<text>, switch the model to @mm</text>}</li>
+                        <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(1 / (Target * sc * m.Mu)) @tu
+                            <span class="hint">(now @Ui.Num(1 / m.Lambda) @tu · @Ui.OtherUnits(1 / (Target * sc * m.Mu), r.Unit) · arrival rate λ &lt; @Ui.Num(Target * sc * m.Mu) @Ui.Per(r.Unit))</span></li>
+                    </ul>
                 }
                 else
                 {
@@ -56,12 +68,12 @@
                     <div>
                         <h3>In the waiting line</h3>
                         <Metric Label="Average queue length" Symbol="Lq" Value="@Ui.Num(m.Lq)" Unit="customers" />
-                        <Metric Label="Average waiting time" Symbol="Wq" Value="@Ui.Num(m.Wq)" Unit="@tu" Alt="@Ui.OtherUnits(m.Wq, r.Unit)" />
+                        <Metric Label="Average waiting time" Symbol="Wq" Value="@Ui.Num(m.Wq)" Unit="@tu" />
                     </div>
                     <div>
                         <h3>In the whole system</h3>
                         <Metric Label="Average # in system" Symbol="L" Value="@Ui.Num(m.L)" Unit="customers" />
-                        <Metric Label="Average time in system" Symbol="W" Value="@Ui.Num(m.W)" Unit="@tu" Alt="@Ui.OtherUnits(m.W, r.Unit)" />
+                        <Metric Label="Average time in system" Symbol="W" Value="@Ui.Num(m.W)" Unit="@tu" />
                     </div>
                     <div>
                         <h3>Probabilities &amp; variability</h3>
@@ -94,8 +106,7 @@
 
                 <p class="lead">@bad.Error</p>
 
-                <Utilization Rho="u.Rho" Bad="true"
-                             Caption="@($"ρ = λ/(c×μ) = {Ui.Num(u.Lambda)}/({c}×{Ui.Num(u.Mu)})")" />
+                <Utilization Rho="u.Rho" Bad="true" />
 
                 <h3>The system cannot reach steady state because</h3>
                 <ul>
@@ -141,6 +152,9 @@
 
 @code {
     string? error;
+
+    // utilization above which the system counts as heavily loaded
+    const double Target = 0.8;
 
     // multi-server version of a single-server model, for the "add more servers" suggestion
     string? MultiModel => Form.Model switch { "MM1" => "M/M/c", "MG1" => "M/G/c", "GG1" => "G/G/c", _ => null };
