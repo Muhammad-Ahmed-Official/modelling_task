@@ -81,8 +81,6 @@
                     </div>
                 </div>
             </section>
-
-            @FormulaSheet(r)
         }
         else if (Form.CalcResult is { Ok: false, Metrics: { } u } bad)
         {
@@ -143,34 +141,6 @@
 
 @code {
     string? error;
-
-    // Every formula used, with the numbers substituted (includes each distribution's pdf, mean and variance)
-    RenderFragment FormulaSheet(Result r) => __builder =>
-    {
-        if (r.Steps is not { Count: > 0 } steps) return;
-        <section class="card result">
-            <div class="result-head">
-                <h2>Formula sheet</h2>
-                <span class="badge">@r.Model</span>
-            </div>
-            <div class="table-wrap">
-                <table class="cmp steps">
-                    <thead><tr><th>Symbol</th><th>Formula</th><th>Substitution</th><th class="r">Value</th></tr></thead>
-                    <tbody>
-                        @foreach (var s in steps)
-                        {
-                            <tr>
-                                <td class="sym-cell">@s.Symbol</td>
-                                <td class="mono">@s.Formula</td>
-                                <td class="mono muted-cell">@s.Substitution</td>
-                                <td class="num">@s.Value <span class="hint">@s.Unit</span></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    };
 
     // multi-server version of a single-server model, for the "add more servers" suggestion
     string? MultiModel => Form.Model switch { "MM1" => "M/M/c", "MG1" => "M/G/c", "GG1" => "G/G/c", _ => null };
