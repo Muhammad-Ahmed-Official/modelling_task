@@ -52,11 +52,11 @@
                         Times are in @Ui.UnitWord(r.Unit); convert if your input box uses another unit.</p>
                     <ul>
                         <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(Target * sc / m.Lambda) @tu
-                            <span class="hint">(now @Ui.Num(1 / m.Mu) @tu · @Ui.OtherUnits(Target * sc / m.Lambda, r.Unit) · service rate μ &gt; @Ui.Num(m.Lambda / (Target * sc)) @Ui.Per(r.Unit))</span></li>
+                            <span class="hint">(now @Ui.Num(1 / m.Mu) @tu)</span></li>
                         <li><strong>Add more servers:</strong> number of servers c ≥ @(Math.Floor(m.Lambda / (Target * m.Mu) + QueueCalculator.Epsilon) + 1),
                             same service time (@Ui.Num(1 / m.Mu) @tu)@if (MultiModel is { } mm) {<text>, switch the model to @mm</text>}</li>
                         <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(1 / (Target * sc * m.Mu)) @tu
-                            <span class="hint">(now @Ui.Num(1 / m.Lambda) @tu · @Ui.OtherUnits(1 / (Target * sc * m.Mu), r.Unit) · arrival rate λ &lt; @Ui.Num(Target * sc * m.Mu) @Ui.Per(r.Unit))</span></li>
+                            <span class="hint">(now @Ui.Num(1 / m.Lambda) @tu)</span></li>
                     </ul>
                 }
                 else
@@ -126,12 +126,10 @@
                 <p class="hint">Apply any <strong>one</strong> of these and keep the other inputs as they are.
                     Times are in @Ui.UnitWord(bad.Unit); convert if your input box uses another unit.</p>
                 <ul>
-                    <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(c / u.Lambda) @tu
-                        <span class="hint">(@Ui.OtherUnits(c / u.Lambda, bad.Unit) · service rate μ &gt; @Ui.Num(u.Lambda / c) @Ui.Per(bad.Unit))</span></li>
+                    <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(c / u.Lambda) @tu</li>
                     <li><strong>Add more servers:</strong> number of servers c ≥ @(Math.Floor(u.Lambda / u.Mu + QueueCalculator.Epsilon) + 1),
                         same service time (@Ui.Num(1 / u.Mu) @tu)@if (MultiModel is { } mm) {<text>, switch the model to @mm</text>}</li>
-                    <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(1 / (c * u.Mu)) @tu
-                        <span class="hint">(@Ui.OtherUnits(1 / (c * u.Mu), bad.Unit) · arrival rate λ &lt; @Ui.Num(c * u.Mu) @Ui.Per(bad.Unit))</span></li>
+                    <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(1 / (c * u.Mu)) @tu</li>
                 </ul>
             </section>
 
