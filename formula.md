@@ -199,16 +199,3 @@ Customers who waited    = count(Wait > 0)
 Maximum queue length    = max of the waiting-line size (+1 when a waiting customer arrives, −1 when they start)
 Total simulated time    = T
 ```
-
-### 3.6 Theory vs simulation
-
-The simulator also evaluates Section 2 with the **same means/variances the simulation draws from**
-(for M arrivals: mean inter-arrival = λ) and shows
-
-```
-Diff = (Simulated − Theory) / Theory × 100%
-```
-
-for ρ, Lq, L, Wq and W.
-If the theoretical ρ ≥ 1 the queue is reported as UNSTABLE. Short runs (few customers) and rounding
-make the simulated values differ from theory; the differences shrink as the number of customers grows.

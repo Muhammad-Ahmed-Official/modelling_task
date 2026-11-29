@@ -7,7 +7,7 @@ It has two tools:
 |------|-----|--------------|
 | Home | `/` | Landing page for the project |
 | **Queueing Model** (calculator) | `/calculator` | Steady-state results from the formulas |
-| **Stochastic Simulation** | `/simulator` | Simulates customers one by one and compares with theory |
+| **Stochastic Simulation** | `/simulator` | Simulates customers one by one (trace table, Gantt chart, measures) |
 
 ---
 
@@ -83,7 +83,7 @@ How it works:
 
 **Simulator outputs:** a trace table for each customer, a Gantt chart of the servers,
 performance measures (averages of wait, time in system and utilization), and a
-**theory vs simulation** comparison.
+stability message based on the theoretical ρ.
 
 ---
 
