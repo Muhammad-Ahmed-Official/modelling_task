@@ -222,12 +222,12 @@ public static class Ui
 {
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     // Small non-zero values get 2 significant figures instead of showing as 0 (see QueueCalculator.Decimals).
-    public static string Pct(double? v) => v is { } d ? QueueCalculator.Decimals(d * 100, 1) + "%" : "–";
-    public static string Num(double? v, int digits = 1) => v is { } d ? QueueCalculator.Decimals(d, digits) : "–";
+    public static string Pct(double? v) => v is { } d ? QueueCalculator.Decimals(d * 100, 2) + "%" : "–";
+    public static string Num(double? v, int digits = 2) => v is { } d ? QueueCalculator.Decimals(d, digits) : "–";
     public static string Css(double v) => v.ToString("0.###", Inv);
     public static string Int(int v) => v.ToString("N0", Inv);
     /// Whole numbers without decimals, others with `digits` decimals.
-    public static string Smart(double v, int digits = 1) =>
+    public static string Smart(double v, int digits = 2) =>
         Math.Abs(v - Math.Round(v)) < 1e-9 ? Math.Round(v).ToString("0", Inv) : QueueCalculator.Decimals(v, digits);
 
     // "hours" -> "hr", "minutes" -> "min", "seconds" -> "sec"

@@ -199,7 +199,6 @@ h2 { margin: 0; font-family: Mulish, sans-serif; font-size: 1.125rem; font-weigh
 .metric-value { text-align: right; }
 .metric-alt { display: block; font-size: 0.75rem; font-weight: 400; color: var(--hint); }
 .warn-chip { margin: 0; font-size: 0.875rem; color: #6b4e00; background: #fdf1cc; border: 1px solid #e7cf86; border-radius: 0.5rem; padding: 0.5rem 0.75rem; }
-.insights ul { margin: 0; padding-left: 1.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.7; }
 .mono { font-family: Consolas, ui-monospace, monospace; font-size: 0.8125rem; }
 .sym-cell { font-family: Georgia, "Times New Roman", serif; font-style: italic; white-space: nowrap; }
 .steps td { vertical-align: top; }

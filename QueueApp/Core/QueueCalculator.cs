@@ -62,7 +62,7 @@ public static class QueueCalculator
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// `digits` decimal places; a non-zero value too small to show that way (it would print as 0)
-    /// gets 2 significant figures instead, e.g. Decimals(0.0042, 1) = "0.0042".
+    /// gets 2 significant figures instead, e.g. Decimals(0.0042, 2) = "0.0042".
     public static string Decimals(double v, int digits)
     {
         if (v != 0 && double.IsFinite(v) && Math.Abs(v) < 0.5 * Math.Pow(10, -digits))
@@ -71,13 +71,15 @@ public static class QueueCalculator
             string t = v.ToString("F" + dec, Inv).TrimEnd('0');
             return t.EndsWith(".") ? t[..^1] : t;
         }
+        // round half up (0.125 -> 0.13), as done by hand; .NET's "F" format alone would give 0.12
+        if (double.IsFinite(v) && digits <= 15) v = Math.Round(v, digits, MidpointRounding.AwayFromZero);
         return v.ToString("F" + digits, Inv);
     }
 
-    // 32.0 -> 32 , 0.125 -> 0.1 , 0.0042 -> 0.0042 (small values are not shown as 0)
+    // 32.00 -> 32 , 0.125 -> 0.13 , 0.25 -> 0.25 , 0.0042 -> 0.0042 (2 decimals; small values are not shown as 0)
     public static string Fmt(double v)
     {
-        string s = Decimals(v, 1);
+        string s = Decimals(v, 2);
         if (s.Contains('.'))
         {
             s = s.TrimEnd('0');
