@@ -61,12 +61,28 @@ public static class QueueCalculator
     public static bool IsUnstable(double rho) => rho >= 1.0 - Epsilon;
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    // 32.0 -> 32 , 0.125 -> 0.1
+    /// `digits` decimal places; a non-zero value too small to show that way (it would print as 0)
+    /// gets 2 significant figures instead, e.g. Decimals(0.0042, 1) = "0.0042".
+    public static string Decimals(double v, int digits)
+    {
+        if (v != 0 && double.IsFinite(v) && Math.Abs(v) < 0.5 * Math.Pow(10, -digits))
+        {
+            int dec = Math.Min(15, 1 - (int)Math.Floor(Math.Log10(Math.Abs(v))));
+            string t = v.ToString("F" + dec, Inv).TrimEnd('0');
+            return t.EndsWith(".") ? t[..^1] : t;
+        }
+        return v.ToString("F" + digits, Inv);
+    }
+
+    // 32.0 -> 32 , 0.125 -> 0.1 , 0.0042 -> 0.0042 (small values are not shown as 0)
     public static string Fmt(double v)
     {
-        string s = v.ToString("F1", Inv);
-        s = s.TrimEnd('0');
-        if (s.EndsWith(".")) s = s.Substring(0, s.Length - 1);
+        string s = Decimals(v, 1);
+        if (s.Contains('.'))
+        {
+            s = s.TrimEnd('0');
+            if (s.EndsWith(".")) s = s.Substring(0, s.Length - 1);
+        }
         if (s == "-0") s = "0";
         return s;
     }
@@ -441,7 +457,7 @@ public static class QueueCalculator
             }
             default: // uniform
             {
-                double mn = GetPositive(p, "min", pp);
+                double mn = GetNumber(p, "min", pp, true); // Uniform(0, b) is valid: min may be 0
                 double mx = GetPositive(p, "max", pp);
                 int u = GetTimeUnit(p, "unit", pp);
                 mn = ToMinutes(mn, u);

@@ -17,8 +17,13 @@ E[A] / σa² = mean / variance of the inter-arrival time, E[S] / σs² = mean / 
 | Poisson arrivals / Exponential | mean time m | m | m² |
 | Gamma (calculator) | shape k, scale θ | k·θ | k·θ² |
 | Gamma (simulator) | mean, variance | mean | variance |
-| Uniform | min a, max b | (a+b)/2 | (b−a)²/12 |
+| Uniform | min a ≥ 0, max b > a | (a+b)/2 | (b−a)²/12 |
+| Normal | mean μ, std dev σ | μ | σ² |
+| Constant (deterministic) | constant time d | d | 0 |
 | Mean & variance (general) | mean, variance | mean | variance |
+
+In the calculator, M/G/1 and M/G/c service can be Exponential, Gamma, Uniform, Normal, Constant or Mean & var;
+G/G/1 and G/G/c arrivals can be Poisson, Gamma, Uniform, Normal, Constant or Mean & var.
 
 Rates and squared coefficients of variation:
 

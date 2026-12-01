@@ -34,7 +34,8 @@ public class QueueForm
         ["deterministic"] = "Constant", ["general"] = "Mean & var",
     };
 
-    static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "normal", "general"];
+    static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "normal", "deterministic", "general"];
+    static readonly string[] GeneralArrival = ["poisson", "gamma", "uniform", "normal", "deterministic", "general"];
 
     // null = fixed (Poisson arrivals / exponential service), no choice shown
     public static readonly Dictionary<string, DistOpts> DistOptions = new()
@@ -43,8 +44,8 @@ public class QueueForm
         ["MMC"] = new(null, null),
         ["MG1"] = new(null, GeneralService),
         ["MGC"] = new(null, GeneralService),
-        ["GG1"] = new(["poisson", "gamma", "uniform", "normal", "general"], GeneralService),
-        ["GGC"] = new(["poisson", "gamma", "uniform", "normal", "general"], GeneralService),
+        ["GG1"] = new(GeneralArrival, GeneralService),
+        ["GGC"] = new(GeneralArrival, GeneralService),
     };
 
     public static readonly (string Value, string Label)[] OutputUnits =
@@ -153,7 +154,7 @@ public class QueueForm
                 if (NonNegative(d.Var) is not { } variance) return BadNeg("variance σ²");
                 return new { mean = gm, variance, unit = d.Unit };
             default:
-                if (Positive(d.Min) is not { } min) return BadMsg("min");
+                if (NonNegative(d.Min) is not { } min) return BadNeg("min");
                 if (Positive(d.Max) is not { } max) return BadMsg("max");
                 if (max <= min) return $"{label}: the max must be greater than the min.";
                 return new { min, max, unit = d.Unit };
@@ -220,13 +221,14 @@ public class SimDist(string dist)
 public static class Ui
 {
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-    public static string Pct(double? v) => v is { } d ? (d * 100).ToString("F1", Inv) + "%" : "–";
-    public static string Num(double? v, int digits = 1) => v is { } d ? d.ToString("F" + digits, Inv) : "–";
+    // Small non-zero values get 2 significant figures instead of showing as 0 (see QueueCalculator.Decimals).
+    public static string Pct(double? v) => v is { } d ? QueueCalculator.Decimals(d * 100, 1) + "%" : "–";
+    public static string Num(double? v, int digits = 1) => v is { } d ? QueueCalculator.Decimals(d, digits) : "–";
     public static string Css(double v) => v.ToString("0.###", Inv);
     public static string Int(int v) => v.ToString("N0", Inv);
     /// Whole numbers without decimals, others with `digits` decimals.
     public static string Smart(double v, int digits = 1) =>
-        Math.Abs(v - Math.Round(v)) < 1e-9 ? Math.Round(v).ToString("0", Inv) : v.ToString("F" + digits, Inv);
+        Math.Abs(v - Math.Round(v)) < 1e-9 ? Math.Round(v).ToString("0", Inv) : QueueCalculator.Decimals(v, digits);
 
     // "hours" -> "hr", "minutes" -> "min", "seconds" -> "sec"
     public static string Short(string? unit) => unit switch

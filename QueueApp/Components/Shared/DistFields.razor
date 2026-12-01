@@ -1,5 +1,5 @@
 @{
-    var minN = QueueForm.Positive(D.Min);
+    var minN = QueueForm.NonNegative(D.Min);
     var maxN = QueueForm.Positive(D.Max);
     var maxBad = Form.Bad(D.Max) || (Form.Submitted && minN is not null && maxN is not null && maxN <= minN);
 }
@@ -52,7 +52,7 @@
             break;
         default:
             <div class="row-fields">
-                <NumField Label="Min" @bind-Value="D.Min" Invalid="Form.Bad(D.Min)" />
+                <NumField Label="Min" @bind-Value="D.Min" Invalid="Form.BadNonNeg(D.Min)" />
                 <NumField Label="Max" @bind-Value="D.Max" Invalid="maxBad" />
                 <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
             </div>
