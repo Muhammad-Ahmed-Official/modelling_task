@@ -426,10 +426,10 @@
                                 <div class="g-idle" style="left:@Ui.Css(Pc(c.IdleFrom))%;width:@Ui.Css(Pc(idle))%"></div>
                             }
                             <div class="g-bar @(prio ? $"p{c.Priority}" : "")" style="left:@Ui.Css(Pc(c.Start))%;width:@Ui.Css(Math.Max(w, 0.4))%;background:@color">
-                                @if (w >= 3.5) { <span>@Ui.Smart(c.Service, 2)@letter</span> }
+                                @if (w >= 3.5) { <span>@Ui.Smart(c.Service)@letter</span> }
                             </div>
                         </div>
-                        <span class="g-end">@Ui.Smart(c.End, 2)</span>
+                        <span class="g-end">@Ui.Smart(c.End)</span>
                     </div>
                 }
                 <div class="g-row g-axis-row">
@@ -437,7 +437,7 @@
                     <div class="g-axis">
                         @for (double t = 0; t <= tMax + 1e-9; t += step)
                         {
-                            <span style="left:@Ui.Css(Pc(t))%">@Ui.Smart(t, 2)</span>
+                            <span style="left:@Ui.Css(Pc(t))%">@Ui.Smart(t)</span>
                         }
                     </div>
                     <span class="g-end">@u</span>

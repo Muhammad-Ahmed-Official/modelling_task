@@ -36,7 +36,7 @@
         }
         @for (double t = 0; t <= tMax + 1e-9; t += xStep)
         {
-            <g><text class="c-tick" x="@ChartMath.F(X(t))" y="@(H - B + 16)" text-anchor="middle">@Ui.Smart(t, 2)</text></g>
+            <g><text class="c-tick" x="@ChartMath.F(X(t))" y="@(H - B + 16)" text-anchor="middle">@Ui.Smart(t)</text></g>
         }
 
         <path class="c-area" d="@area" />
@@ -49,7 +49,7 @@
             var t1 = Points[i + 1].T;
             if (t1 - t0 <= 1e-12) continue;
             <g class="c-mark">
-                <title>@($"{Ui.Smart(t0, 2)} – {Ui.Smart(t1, 2)} {Unit}: {q} waiting")</title>
+                <title>@($"{Ui.Smart(t0)} – {Ui.Smart(t1)} {Unit}: {q} waiting")</title>
                 <rect class="c-hit" x="@ChartMath.F(X(t0))" y="@T" width="@ChartMath.F(X(t1) - X(t0))" height="@ph" />
             </g>
         }

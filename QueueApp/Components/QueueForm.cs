@@ -220,12 +220,12 @@ public class SimDist(string dist)
 public static class Ui
 {
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-    public static string Pct(double? v) => v is { } d ? (d * 100).ToString("F2", Inv) + "%" : "–";
-    public static string Num(double? v, int digits = 4) => v is { } d ? d.ToString("F" + digits, Inv) : "–";
+    public static string Pct(double? v) => v is { } d ? (d * 100).ToString("F1", Inv) + "%" : "–";
+    public static string Num(double? v, int digits = 1) => v is { } d ? d.ToString("F" + digits, Inv) : "–";
     public static string Css(double v) => v.ToString("0.###", Inv);
     public static string Int(int v) => v.ToString("N0", Inv);
     /// Whole numbers without decimals, others with `digits` decimals.
-    public static string Smart(double v, int digits = 3) =>
+    public static string Smart(double v, int digits = 1) =>
         Math.Abs(v - Math.Round(v)) < 1e-9 ? Math.Round(v).ToString("0", Inv) : v.ToString("F" + digits, Inv);
 
     // "hours" -> "hr", "minutes" -> "min", "seconds" -> "sec"
@@ -250,7 +250,7 @@ public static class Ui
     /// Converts a time from one unit to another ("hour" | "minute" | "second", singular or plural).
     public static double ConvertTime(double v, string from, string to) => v * SecondsPer(from) / SecondsPer(to);
 
-    /// A time value shown in the two other units, e.g. "= 30.0000 min · 1800.0000 sec".
+    /// A time value shown in the two other units, e.g. "= 30.0 min · 1800.0 sec".
     public static string OtherUnits(double? v, string? unit)
     {
         if (v is not { } d || unit is null) return "";

@@ -61,10 +61,10 @@ public static class QueueCalculator
     public static bool IsUnstable(double rho) => rho >= 1.0 - Epsilon;
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    // 32.000000 -> 32 , 0.125000 -> 0.125
+    // 32.0 -> 32 , 0.125 -> 0.1
     public static string Fmt(double v)
     {
-        string s = v.ToString("F6", Inv);
+        string s = v.ToString("F1", Inv);
         s = s.TrimEnd('0');
         if (s.EndsWith(".")) s = s.Substring(0, s.Length - 1);
         if (s == "-0") s = "0";

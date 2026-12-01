@@ -76,19 +76,11 @@
                         <Metric Label="Average time in system" Symbol="W" Value="@Ui.Num(m.W)" Unit="@tu" />
                     </div>
                     <div>
-                        <h3>Probabilities &amp; variability</h3>
+                        <h3>Probabilities</h3>
                         <Metric Label="System is empty" Symbol="P₀" Value="@Ui.Pct(m.P0)" />
                         @if (m.Pc is { } pc)
                         {
                             <Metric Label="Probability of waiting (Erlang C)" Symbol="Pc" Value="@Ui.Pct(pc)" />
-                        }
-                        @if (m.Ca2 is { } ca2)
-                        {
-                            <Metric Label="Arrival variability" Symbol="Ca²" Value="@Ui.Num(ca2)" />
-                        }
-                        @if (m.Cs2 is { } cs2)
-                        {
-                            <Metric Label="Service variability" Symbol="Cs²" Value="@Ui.Num(cs2)" />
                         }
                     </div>
                 </div>
