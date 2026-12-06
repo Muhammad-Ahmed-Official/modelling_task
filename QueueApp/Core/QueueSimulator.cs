@@ -1,11 +1,12 @@
-﻿// Stochastic (discrete-event) simulation of a FCFS queue with c identical servers.
+﻿// Stochastic (discrete-event) simulation of a FCFS or priority queue with c identical servers.
 //
-// M arrivals: a Poisson CDF lookup table is built for λ (k = 0, 1, 2 … until the cumulative
-//             probability reaches 0.99999). One customer is simulated per row of that table.
+// Poisson arrivals (every M model, and G/G models when Poisson is chosen): a Poisson CDF lookup
+//             table is built for λ (k = 0, 1, 2 … until the cumulative probability reaches 0.99999).
+//             One customer is simulated per row of that table.
 //             Each inter-arrival time is the k whose [lookup, cumulative) interval holds a
 //             uniform random number. The first customer arrives at time 0.
-// G arrivals: inter-arrival times are drawn from the chosen distribution for the requested
-//             number of customers.
+// Other arrivals (Gamma, Uniform, Normal, Mean & var in G/G models): inter-arrival times are drawn
+//             from the chosen distribution for the requested number of customers.
 // Service:    Exponential (M) or the chosen general distribution (G).
 //
 // Random variates (RN = uniform random number in (0, 1]):
@@ -26,13 +27,13 @@ namespace QueueApp.Core;
 
 /// One row of the Poisson CDF lookup table.
 /// Lookup = lower end of the random-number interval (previous cumulative + 0.00001, 0 for k = 0).
-public record PoissonRow(int K, double P, double Cum, double Lookup);
+public record PoissonRow(int K, double Cum, double Lookup);
 
 /// One simulated customer (times in the simulation unit).
 /// IdleFrom = when the chosen server became free; the server is idle from IdleFrom to Start.
-public record SimCustomer(int Id, PoissonRow? Row, double Random, double InterArrival, double Arrival,
+public record SimCustomer(int Id, PoissonRow? Row, double InterArrival, double Arrival,
     double Service, double Start, double End, int Server, double IdleFrom,
-    double[] ArrivalRns, double[] ServiceRns, double PriorityRn = double.NaN, int Priority = 0)
+    double[] ArrivalRns, int Priority = 0)
 {
     public double Wait => Start - Arrival;        // time in queue
     public double Response => Start - Arrival;    // arrival -> first service (non-preemptive)
@@ -46,14 +47,13 @@ public record SimMeasures(
     int Waited, double MaxWait, int MaxQueue, double TotalTime);
 
 /// Validated simulator input. Model: MM1, MMC, MG1, MGC, GG1, GGC.
-/// For M arrivals, Lambda is the Poisson lookup parameter and Arrival is null.
+/// For Poisson arrivals, Lambda is the Poisson lookup parameter and Arrival is null.
 public record SimInput(string Model, int Servers, string Unit, double? Lambda, DistSpec? Arrival,
     DistSpec Service, int Customers, int Seed, bool Round, bool Priority = false);
 
 public record SimResult(
-    SimInput Input, string ModelName,
-    List<PoissonRow> Table, List<SimCustomer> Customers, SimMeasures Sim,
-    double TheoryRho, Metrics? Theory, string? TheoryMethod, string? TheoryNote);
+    SimInput Input, string ModelName, List<SimCustomer> Customers, SimMeasures Sim,
+    double TheoryRho);
 
 public static class QueueSimulator
 {
@@ -77,37 +77,29 @@ public static class QueueSimulator
         int n = inp.Lambda is null ? inp.Customers : table.Count;
 
         // ---- 1. draw every customer's arrival, service time and priority ----
-        var prioRng = new Random(unchecked(inp.Seed * 31 + 7)); // created once, outside the loop
+        var prioRng = new Random(unchecked(inp.Seed * 31 + 7));
         var draws = new List<SimCustomer>(n);
         double clock = 0;
         for (int i = 0; i < n; i++)
         {
             var aRns = new List<double>();
-            var sRns = new List<double>();
-            double rn = double.NaN;
             double ia;
             if (i == 0) ia = 0; // first customer arrives at time 0
-            else if (inp.Lambda is not null) { rn = rng.NextDouble(); ia = Lookup(table, rn); }
+            else if (inp.Lambda is not null) ia = Lookup(table, rng.NextDouble());
             else
             {
                 ia = Sample(inp.Arrival!, rng, aRns);
                 if (inp.Round) ia = Math.Round(ia, MidpointRounding.AwayFromZero);
             }
 
-            double sv = Sample(inp.Service, rng, sRns);
+            double sv = Sample(inp.Service, rng);
             if (inp.Round) sv = Math.Max(1, Math.Round(sv, MidpointRounding.AwayFromZero));
 
-            double pr = double.NaN;
-            int priority = 0;
-            if (inp.Priority)
-            {
-                pr = prioRng.NextDouble();
-                priority = (int)(3 * pr) + 1;
-            }
+            int priority = inp.Priority ? (int)(3 * prioRng.NextDouble()) + 1 : 0;
 
             clock += ia;
-            draws.Add(new SimCustomer(i + 1, i < table.Count ? table[i] : null, rn,
-                ia, clock, sv, 0, 0, 0, 0, aRns.ToArray(), sRns.ToArray(), pr, priority));
+            draws.Add(new SimCustomer(i + 1, i < table.Count ? table[i] : null,
+                ia, clock, sv, 0, 0, 0, 0, aRns.ToArray(), priority));
         }
 
         // ---- 2. serve them: FCFS, or by priority when priorities are assigned ----
@@ -115,29 +107,11 @@ public static class QueueSimulator
 
         var sim = Measure(list, c);
 
-        // ---- theory to compare with (same means/variances the simulation draws from) ----
+        // ---- theoretical utilization ρ = λ/(c·μ) from the input means, for the stable/unstable message ----
         double meanA = inp.Lambda ?? inp.Arrival!.Mean;
-        double varA = inp.Lambda is { } l2 ? l2 * l2 : inp.Arrival!.Var;
         double theoryRho = (1 / meanA) / (c / inp.Service.Mean);
-        Metrics? theory = null;
-        string? method = null, note = null;
-        if (inp.Model == "GGC")
-        {
-            note = $"No closed-form result for G/G/{c} — simulation is the answer!";
-        }
-        else
-        {
-            var arrival = new DistSpec(DistKind.Exponential, meanA, varA);
-            if (inp.Arrival is not null) arrival = inp.Arrival;
-            // unit 2 = minutes -> conversion factor 1, so values stay in the simulation unit
-            var r = QueueCalculator.Calculate(new ParsedInput(inp.Model, 2, arrival, inp.Service, c));
-            if (r.Ok) { theory = r.Metrics; method = r.Method; }
-            else note = $"ρ = {QueueCalculator.Fmt(theoryRho)} ≥ 1 — the queue is UNSTABLE in theory. " +
-                        "The queue keeps growing; longer runs give longer waits.";
-        }
 
-        return new SimResult(inp, QueueCalculator.ModelName(inp.Model, c), table, list, sim,
-            theoryRho, theory, method, note);
+        return new SimResult(inp, QueueCalculator.ModelName(inp.Model, c), list, sim, theoryRho);
     }
 
     // FCFS: in arrival order, to the lowest-numbered idle server, otherwise the one that frees up first
@@ -165,10 +139,14 @@ public static class QueueSimulator
         var done = new SimCustomer[draws.Count];
         var waiting = new List<SimCustomer>();
         int next = 0; // next customer (in arrival order) not yet in the line
+        double now = 0; // time of the previous decision; decisions never go back in time
         for (int served = 0; served < draws.Count; served++)
         {
-            double t = freeAt.Min();
+            // next decision: when a server is free (and not before the previous decision, because the
+            // waiting line already holds customers who arrived up to then)
+            double t = Math.Max(now, freeAt.Min());
             if (waiting.Count == 0) t = Math.Max(t, draws[next].Arrival); // nobody waiting: wait for the next arrival
+            now = t;
             while (next < draws.Count && draws[next].Arrival <= t + 1e-12) waiting.Add(draws[next++]);
 
             var pick = waiting.OrderBy(x => x.Priority).ThenBy(x => x.Arrival).ThenBy(x => x.Id).First();
@@ -193,7 +171,7 @@ public static class QueueSimulator
             if (k > 0) p *= lam / k;
             double lookup = k == 0 ? 0 : cum + 0.00001;
             cum += p;
-            rows.Add(new PoissonRow(k, p, cum, lookup));
+            rows.Add(new PoissonRow(k, cum, lookup));
             if (cum >= CumTarget) break;
         }
         return rows;
@@ -239,7 +217,7 @@ public static class QueueSimulator
     }
 
     // ---------- random variates ----------
-    // Every uniform random number used is added to `rns` so the trace table can show it.
+    // The uniform random numbers of an arrival draw are added to `rns` so the trace table can show them.
     static double Rn(Random r, List<double>? rns)
     {
         double u = 1.0 - r.NextDouble(); // (0, 1], so ln(RN) is always defined
@@ -253,7 +231,7 @@ public static class QueueSimulator
         DistKind.Uniform => d.Min + (d.Max - d.Min) * Rn(r, rns),
         DistKind.Normal or DistKind.General => NormalVariate(d.Mean, Math.Sqrt(d.Var), r, rns),
         DistKind.Gamma => GammaVariate(d.K, d.Theta, r, rns),
-        _ => d.Mean, // deterministic
+        _ => throw new ArgumentOutOfRangeException(nameof(d), d.Kind, "unknown distribution"),
     };
 
     // Box–Muller: Z = √(−2·ln RN₁)·cos(2π·RN₂), X = μ + σ·Z ; re-drawn while X ≤ 0 (times cannot be negative)

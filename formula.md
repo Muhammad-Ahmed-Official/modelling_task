@@ -1,68 +1,37 @@
 # Formulas
 
-All formulas used by the app, in the order the code applies them.
-
-- **Queueing Model** page: `QueueApp/Core/QueueCalculator.cs`
-- **Simulator** page: `QueueApp/Core/QueueSimulator.cs`
-
 Notation: λ = arrival rate, μ = service rate (per server), c = number of servers,
-E[A] / σa² = mean / variance of the inter-arrival time, E[S] / σs² = mean / variance of the service time.
+E[A], σa² = mean and variance of the inter-arrival time, E[S], σs² = mean and variance of the service time.
 
 ---
 
-## 1. Inputs → means and variances
+# Part 1 — Queueing Calculator (steady state)
+
+## 1.1 Inputs → mean and variance
 
 | Distribution | Parameters | Mean | Variance |
 |---|---|---|---|
-| Poisson arrivals / Exponential | mean time m | m | m² |
-| Gamma (calculator) | shape k, scale θ | k·θ | k·θ² |
-| Gamma (simulator) | mean, variance | mean | variance |
-| Uniform | min a ≥ 0, max b > a | (a+b)/2 | (b−a)²/12 |
+| Poisson arrivals / Exponential service | mean time m | m | m² |
+| Gamma | shape k, scale θ | k·θ | k·θ² |
+| Uniform | min a, max b | (a+b)/2 | (b−a)²/12 |
 | Normal | mean μ, std dev σ | μ | σ² |
-| Constant (deterministic) | constant time d | d | 0 |
 | Mean & variance (general) | mean, variance | mean | variance |
 
-In the calculator, M/G/1 and M/G/c service can be Exponential, Gamma, Uniform, Normal, Constant or Mean & var;
-G/G/1 and G/G/c arrivals can be Poisson, Gamma, Uniform, Normal, Constant or Mean & var.
+Every input is converted to minutes, then to the output unit (times ÷ minutes per unit, variances ÷ (minutes per unit)²).
 
-Rates and squared coefficients of variation:
+## 1.2 Common formulas (all models)
 
 ```
 λ   = 1 / E[A]
 μ   = 1 / E[S]
+ρ   = λ / (c·μ)          (c = 1 for single-server models)
 Ca² = σa² / E[A]²
 Cs² = σs² / E[S]²
 ```
 
-Unit conversions (calculator): every value is converted to minutes, then to the output unit.
-Times are divided by (minutes per unit), variances by (minutes per unit)².
+ρ ≥ 1 → unstable: no results are calculated. ρ ≥ 0.8 → heavily loaded.
 
----
-
-## 2. Queueing Model (analytical, steady state)
-
-### Utilization (all models)
-
-```
-ρ = λ / (c·μ)          (c = 1 for single-server models)
-```
-
-The system is **stable only if ρ < 1**. If ρ ≥ 1 no metrics are calculated and the page suggests
-(ρ within 10⁻⁹ of 1 also counts as unstable, so unit-conversion rounding cannot turn ρ = 1 into 0.9999999999999998):
-
-```
-shorten the service time   : mean service time < c / λ          (same as μ > λ/c)
-add servers                : c ≥ ⌊λ/μ⌋ + 1, same service time   (M/M/c, M/G/c or G/G/c)
-lengthen the arrival time  : mean inter-arrival time > 1 / (c·μ)  (same as λ < c·μ)
-```
-
-The suggestions are given as **times**, the same quantity the input boxes take, and each one alone is enough.
-Example (M/M/1, arrival 0.1 hr, service 2.1 hr, ρ = 21): service time < 0.1 hr, or c ≥ 22 with service still 2.1 hr,
-or arrival time > 2.1 hr.
-
-ρ ≥ 0.8 is flagged as "heavily loaded".
-
-### M/M/1 — exact
+## 1.3 M/M/1 — exact
 
 ```
 L   = ρ / (1 − ρ)
@@ -72,19 +41,19 @@ Wq  = ρ / (μ − λ)
 P₀  = 1 − ρ
 ```
 
-### M/M/c — Erlang C (exact)
+## 1.4 M/M/c — Erlang C (exact)
 
 ```
-a   = λ / μ                                   (offered load)
+a   = λ / μ
 P₀  = [ Σ_{n=0}^{c−1} aⁿ/n!  +  (aᶜ/c!)·c/(c − a) ]⁻¹
-Pc  = (aᶜ/c!)·c/(c − a)·P₀                    (probability an arrival must wait)
+Pc  = (aᶜ/c!)·c/(c − a)·P₀
 Lq  = Pc·ρ / (1 − ρ)
 Wq  = Lq / λ
 W   = Wq + 1/μ
 L   = λ·W
 ```
 
-### M/G/1 — Pollaczek–Khinchin (exact)
+## 1.5 M/G/1 — Pollaczek–Khinchin (exact)
 
 ```
 Lq  = (λ²·σs² + ρ²) / (2(1 − ρ))
@@ -94,113 +63,108 @@ L   = λ·W
 P₀  = 1 − ρ
 ```
 
-### M/G/c — Allen–Cunneen (approximation)
+## 1.6 M/G/c — Allen–Cunneen (approximation)
 
 ```
-Cs²         = σs² / E[S]²
 a, P₀, Pc   = as in M/M/c
 Wq(M/M/c)   = Pc / (c·μ − λ)
 Wq          = Wq(M/M/c) · (1 + Cs²) / 2
 Lq          = λ·Wq
-W           = Wq + E[S]
+W           = Wq + 1/μ
 L           = λ·W
 ```
 
-### G/G/1 — Kingman (approximation)
+## 1.7 G/G/1 — Kingman (approximation)
 
 ```
-Ca² = σa² / E[A]²,   Cs² = σs² / E[S]²
 Wq  = (ρ / (1 − ρ)) · ((Ca² + Cs²) / 2) · E[S]
 Lq  = λ·Wq
-W   = Wq + E[S]
+W   = Wq + 1/μ
 L   = λ·W
 P₀  = 1 − ρ
 ```
 
-### G/G/c — Allen–Cunneen (approximation)
+## 1.8 G/G/c — Allen–Cunneen (approximation)
 
 ```
-Ca² = σa² / E[A]²,   Cs² = σs² / E[S]²
 a, P₀, Pc   = as in M/M/c
 Wq(M/M/c)   = Pc / (c·μ − λ)
 Wq          = Wq(M/M/c) · (Ca² + Cs²) / 2
 Lq          = λ·Wq
-W           = Wq + E[S]
+W           = Wq + 1/μ
 L           = λ·W
 ```
 
-With c = 1 this is exactly Kingman (G/G/1); with Poisson arrivals (Ca² = 1) it is exactly M/G/c.
-
 ---
 
-## 3. Simulator (event-by-event, FCFS, c servers)
+# Part 2 — Simulator (event by event)
 
-### 3.1 Poisson CDF lookup table (M arrivals)
+Every input is converted to the simulation time unit (times × factor, variances × factor²).
 
-For the arrival parameter λ (the mean inter-arrival time entered, in the chosen time unit):
+## 2.1 Poisson arrivals — lookup table (M/M/1, M/M/c, M/G/1, M/G/c, and G/G/1, G/G/c with Poisson selected)
+
+λ = the mean inter-arrival time entered.
 
 ```
-P(X = k)        = e^(−λ)·λᵏ / k!              computed as P(0) = e^(−λ),  P(k) = P(k−1)·λ/k
-Cumulative(k)   = Σ_{i=0}^{k} P(X = i)
+P(k)            = e^(−λ)·λᵏ / k!        computed as P(0) = e^(−λ),  P(k) = P(k−1)·λ/k
+Cumulative(k)   = P(0) + P(1) + … + P(k)
 Lookup(k)       = 0                           for k = 0
                 = Cumulative(k−1) + 0.00001   for k ≥ 1
 ```
 
-Rows k = 0, 1, 2 … are added until `Cumulative(k) ≥ 0.99999`.
-**Number of customers = number of rows, capped at 10** (e.g. λ = 1.3 → k = 0…8 → 9 customers; a table with 13 rows → 10 customers).
-
-### 3.2 Generating inter-arrival times
+Rows are added until Cumulative(k) ≥ 0.99999 (at most 1000 rows).
+**Number of customers = number of table rows.**
 
 ```
 customer 1      : inter-arrival = 0   (arrives at time 0)
-customer i ≥ 2  : draw R ~ U[0,1),  inter-arrival = k  such that  Lookup(k) ≤ R < Cumulative(k)
+customer i ≥ 2  : RN ~ U[0,1),  inter-arrival = smallest k with RN < Cumulative(k)
+Arrivalᵢ        = Arrivalᵢ₋₁ + inter-arrivalᵢ
 ```
 
-So the mean inter-arrival time of the simulation is the Poisson mean, λ.
+## 2.2 Random variates (other arrival distributions, all service times)
 
-All simulator models (M/M/1, M/M/c) use these Poisson arrivals and exponential service.
-
-### 3.3 Event logic (per customer i)
+RN ~ U(0,1]. For these arrivals the number of customers is entered (at most 1000).
 
 ```
-Arrivalᵢ     = Arrivalᵢ₋₁ + InterArrivalᵢ
-Server       = lowest-numbered idle server (free time ≤ Arrivalᵢ),
-               otherwise the server that becomes free first
-Startᵢ       = max(Arrivalᵢ, free time of that server)
-Endᵢ         = Startᵢ + Serviceᵢ
-Waitᵢ        = Startᵢ − Arrivalᵢ               (time in queue)
-Responseᵢ    = Startᵢ − Arrivalᵢ               (arrival → first service, FCFS)
-Turnaroundᵢ  = Endᵢ − Arrivalᵢ                 (time in system)
-Server idle  = from the server's previous End to Startᵢ   (grey bar in the Gantt chart)
+Exponential (mean m)           : X = −m · ln(RN)
+Uniform(a, b)                  : X = a + (b − a)·RN
+Normal(μ, σ)  (Box–Muller)     : Z = √(−2·ln RN₁) · cos(2π·RN₂),  X = μ + σ·Z
+                                 (drawn again while X ≤ 0;  σ = 0 → X = μ)
+Gamma(k, θ), k a whole number  : X = −θ · ln(RN₁ · RN₂ · … · RNₖ)
+Mean & variance (general)      : Normal with σ = √variance
 ```
 
-With "Round times to whole units" on (default, as in the reference screenshots):
-`inter-arrival = round(x)` and `service = max(1, round(x))`.
+Round times (if selected): inter-arrival = round(X), service = max(1, round(X)).
 
-### 3.4 Random variates
-
-```
-Exponential(mean m)   : x = −m · ln(1 − R)
-Uniform(a, b)         : x = a + (b − a)·R
-Gamma(mean, var)      : shape k = mean²/var, scale θ = var/mean, Marsaglia–Tsang method
-                        (k < 1: Gamma(k) = Gamma(k+1)·R^(1/k))
-```
-
-R, R₁, R₂ ~ U[0,1) from `System.Random(seed)`; the same seed reproduces the same run.
-
-### 3.5 Performance measures (n customers, T = last End time)
+## 2.3 Priority (if selected)
 
 ```
-Avg inter-arrival time  = Σ InterArrival / n
-Avg service time        = Σ Service / n
-Avg wait time (Wq)      = Σ Wait / n
-Avg response time       = Σ Response / n
-Avg turnaround (W)      = Σ Turnaround / n
-Avg queue length (Lq)   = Σ Wait / T          (time-average number waiting)
-Avg number in system (L)= Σ Turnaround / T
-Server utilization (ρ)  = Σ Service / (c·T)
-Utilization of server k = Σ Service on server k / T
-Customers who waited    = count(Wait > 0)
-Maximum queue length    = max of the waiting-line size (+1 when a waiting customer arrives, −1 when they start)
-Total simulated time    = T
+Priority = ⌊3·R⌋ + 1        → 1, 2 or 3   (1 = highest)
+```
+
+## 2.4 Per customer
+
+```
+Waitᵢ        = Startᵢ − Arrivalᵢ        (time in queue)
+Responseᵢ    = Startᵢ − Arrivalᵢ        (= wait, non-preemptive)
+Turnaroundᵢ  = Endᵢ − Arrivalᵢ          (time in system)
+Server idle  = Startᵢ − time the server became free     (Gantt chart)
+```
+
+## 2.5 Results (n customers, T = End of the last customer)
+
+```
+Avg inter-arrival time     = Σ inter-arrival / n
+Avg service time           = Σ service / n
+Avg waiting time (Wq)      = Σ wait / n
+Avg response time          = Σ response / n
+Avg turnaround time (W)    = Σ turnaround / n
+Avg queue length (Lq)      = Σ wait / T
+Avg number in system (L)   = Σ turnaround / T
+Utilization (ρ)            = Σ service / (c·T)
+Utilization of server k    = busy time of server k / T
+Customers who waited       = count(wait > 0)
+Maximum wait               = max(wait)
+Maximum queue length       = highest count (+1 when a waiting customer arrives, −1 when they start service)
+Total simulated time       = T
 ```

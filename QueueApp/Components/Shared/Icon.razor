@@ -1,5 +1,5 @@
 @* Small inline line icons (use currentColor) *@
-<svg class="icon @Class" viewBox="0 0 24 24" width="@Size" height="@Size" aria-hidden="true"
+<svg class="icon" viewBox="0 0 24 24" width="@Size" height="@Size" aria-hidden="true"
      fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     @switch (Name)
     {
@@ -125,5 +125,4 @@
 @code {
     [Parameter, EditorRequired] public string Name { get; set; } = "";
     [Parameter] public int Size { get; set; } = 18;
-    [Parameter] public string? Class { get; set; }
 }

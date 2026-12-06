@@ -3,9 +3,10 @@
     const double W = 640, H = 240, L = 48, R = 12, T = 14, B = 34;
     double pw = W - L - R, ph = H - T - B;
     double tMax = Math.Max(Points.Count > 0 ? Points[^1].T : 0, 1e-9);
-    int qMax = Math.Max(Points.Count > 0 ? Points.Max(p => p.Q) : 0, 1);
-    int yStep = Math.Max(1, (int)ChartMath.NiceStep(qMax, 5));
-    int yMax = (int)Math.Ceiling((double)qMax / yStep) * yStep;
+    int qMax = Points.Count > 0 ? Points.Max(p => p.Q) : 0;   // shown as "max"
+    int top = Math.Max(qMax, 1);                               // scale is at least 0–1
+    int yStep = Math.Max(1, (int)ChartMath.NiceStep(top, 5));
+    int yMax = (int)Math.Ceiling((double)top / yStep) * yStep;
     double xStep = ChartMath.NiceStep(tMax, 8);
     double X(double t) => L + t / tMax * pw;
     double Y(double q) => T + ph - q / yMax * ph;

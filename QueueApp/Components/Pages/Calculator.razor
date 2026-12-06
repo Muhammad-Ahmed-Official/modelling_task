@@ -1,8 +1,6 @@
 ﻿@page "/calculator"
 @inject QueueForm Form
 
-@using Microsoft.AspNetCore.Components.Sections
-
 <PageTitle>Queueing Calculator</PageTitle>
 
 <SectionContent SectionName="page-title">
@@ -44,20 +42,9 @@
 
                 @if (m.Rho >= Target)
                 {
-                    var sc = m.Servers;
                     <p class="warn-chip">⚠ System is heavily loaded (ρ ≥ 0.8) — small changes in traffic cause long waits.</p>
-
-                    <h3>Suggestions to bring ρ below 80%</h3>
-                    <p class="hint">Apply any <strong>one</strong> of these and keep the other inputs as they are.
-                        Times are in @Ui.UnitWord(r.Unit); convert if your input box uses another unit.</p>
-                    <ul>
-                        <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(Target * sc / m.Lambda) @tu
-                            <span class="hint">(now @Ui.Num(1 / m.Mu) @tu)</span></li>
-                        <li><strong>Add more servers:</strong> number of servers c ≥ @(Math.Floor(m.Lambda / (Target * m.Mu) + QueueCalculator.Epsilon) + 1),
-                            same service time (@Ui.Num(1 / m.Mu) @tu)@if (MultiModel is { } mm) {<text>, switch the model to @mm</text>}</li>
-                        <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(1 / (Target * sc * m.Mu)) @tu
-                            <span class="hint">(now @Ui.Num(1 / m.Lambda) @tu)</span></li>
-                    </ul>
+                    <Suggestions Title="Suggestions to bring utilization below 80%" Target="Target" Lambda="m.Lambda" Mu="m.Mu"
+                                 Servers="m.Servers" Unit="@tu" Model="@Form.Model" />
                 }
                 else
                 {
@@ -114,15 +101,8 @@
                     <li>Lq, Wq, L and W cannot be calculated</li>
                 </ul>
 
-                <h3>Suggestions to stabilize the system</h3>
-                <p class="hint">Apply any <strong>one</strong> of these and keep the other inputs as they are.
-                    Times are in @Ui.UnitWord(bad.Unit); convert if your input box uses another unit.</p>
-                <ul>
-                    <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(c / u.Lambda) @tu</li>
-                    <li><strong>Add more servers:</strong> number of servers c ≥ @(Math.Floor(u.Lambda / u.Mu + QueueCalculator.Epsilon) + 1),
-                        same service time (@Ui.Num(1 / u.Mu) @tu)@if (MultiModel is { } mm) {<text>, switch the model to @mm</text>}</li>
-                    <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(1 / (c * u.Mu)) @tu</li>
-                </ul>
+                <Suggestions Title="Suggestions to stabilize the system" Target="1" Lambda="u.Lambda" Mu="u.Mu"
+                             Servers="c" Unit="@tu" Model="@Form.Model" />
             </section>
 
         }
@@ -145,9 +125,6 @@
 
     // utilization above which the system counts as heavily loaded
     const double Target = 0.8;
-
-    // multi-server version of a single-server model, for the "add more servers" suggestion
-    string? MultiModel => Form.Model switch { "MM1" => "M/M/c", "MG1" => "M/G/c", "GG1" => "G/G/c", _ => null };
 
     void Calculate()
     {

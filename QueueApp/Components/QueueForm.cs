@@ -8,14 +8,13 @@ namespace QueueApp.Components;
 public class DistState(string dist)
 {
     public string Dist = dist;
-    public string Kind = "mean";  // always mean time (rate input removed)
     public string Value = "", K = "", Theta = "", Min = "", Max = "";
-    public string Mean = "", Sd = "", Var = "", Const = "";
+    public string Mean = "", Sd = "", Var = "";
     /// One time unit for the whole box ("hour" | "minute" | "second"); kept when the distribution changes.
     public string Unit = "hour";
 
-    // API mode, e.g. ratePerHour, meanSeconds
-    public string Mode => Kind == "rate" ? "ratePer" + Cap(Unit) : "mean" + Cap(Unit) + "s";
+    // Exponential/Poisson input is always a mean time: meanHours | meanMinutes | meanSeconds
+    public string Mode => "mean" + Cap(Unit) + "s";
     static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
 }
 
@@ -31,11 +30,11 @@ public class QueueForm
     {
         ["poisson"] = "Poisson", ["exponential"] = "Exponential",
         ["gamma"] = "Gamma", ["uniform"] = "Uniform", ["normal"] = "Normal",
-        ["deterministic"] = "Constant", ["general"] = "Mean & var",
+        ["general"] = "Mean & var",
     };
 
-    static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "normal", "deterministic", "general"];
-    static readonly string[] GeneralArrival = ["poisson", "gamma", "uniform", "normal", "deterministic", "general"];
+    static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "normal", "general"];
+    static readonly string[] GeneralArrival = ["poisson", "gamma", "uniform", "normal", "general"];
 
     // null = fixed (Poisson arrivals / exponential service), no choice shown
     public static readonly Dictionary<string, DistOpts> DistOptions = new()
@@ -50,9 +49,6 @@ public class QueueForm
 
     public static readonly (string Value, string Label)[] OutputUnits =
         [("hour", "Hours"), ("minute", "Minutes"), ("second", "Seconds")];
-    public static readonly (string Value, string Label)[] InputKinds = [("rate", "Rate"), ("mean", "Mean time")];
-    public static readonly (string Value, string Label)[] RateUnits =
-        [("hour", "/ hr"), ("minute", "/ min"), ("second", "/ sec")];
     public static readonly (string Value, string Label)[] TimeUnits =
         [("hour", "hr"), ("minute", "min"), ("second", "sec")];
 
@@ -103,7 +99,7 @@ public class QueueForm
         CalcResult = null;
     }
 
-    /// Validates the fields and builds the API request, or returns an error message.
+    /// Validates the fields and builds the calculator request, or returns an error message.
     public (JsonElement? Request, string? Error) Build()
     {
         Submitted = true;
@@ -146,9 +142,6 @@ public class QueueForm
                 if (Positive(d.Mean) is not { } mean) return BadMsg("mean");
                 if (NonNegative(d.Sd) is not { } sd) return BadNeg("standard deviation σ");
                 return new { mean, sd, unit = d.Unit };
-            case "deterministic":
-                if (Positive(d.Const) is not { } cv) return BadMsg("constant time");
-                return new { value = cv, unit = d.Unit };
             case "general":
                 if (Positive(d.Mean) is not { } gm) return BadMsg("mean");
                 if (NonNegative(d.Var) is not { } variance) return BadNeg("variance σ²");
@@ -176,8 +169,8 @@ public class SimState
 
     public string Model = "MM1";
     public string Unit = "hour";          // simulation time unit: hour | minute | second
-    // all input boxes start empty
-    public string Servers = "";
+    // input boxes start empty, except the number of servers (2, as on the Queueing Calculator page)
+    public string Servers = "2";
     public SimDist Arrival = new("poisson");
     public SimDist Service = new("exponential");
     public string Customers = "";
@@ -199,7 +192,7 @@ public class SimState
 
     public void Reset()
     {
-        Model = "MM1"; Unit = "hour"; Servers = "";
+        Model = "MM1"; Unit = "hour"; Servers = "2";
         Arrival = new("poisson");
         Service = new("exponential");
         Customers = ""; Seed = ""; Round = true; Priority = false;
@@ -235,14 +228,6 @@ public static class Ui
     {
         "minutes" or "minute" => "min", "seconds" or "second" => "sec", _ => "hr",
     };
-    public static string UnitWord(string? unit) => unit switch
-    {
-        "minutes" => "minutes", "seconds" => "seconds", _ => "hours",
-    };
-    public static string Per(string? unit) => unit switch
-    {
-        "minutes" => "per minute", "seconds" => "per second", _ => "per hour",
-    };
 
     static double SecondsPer(string unit) => unit switch
     {
@@ -251,15 +236,4 @@ public static class Ui
 
     /// Converts a time from one unit to another ("hour" | "minute" | "second", singular or plural).
     public static double ConvertTime(double v, string from, string to) => v * SecondsPer(from) / SecondsPer(to);
-
-    /// A time value shown in the two other units, e.g. "= 30.0 min · 1800.0 sec".
-    public static string OtherUnits(double? v, string? unit)
-    {
-        if (v is not { } d || unit is null) return "";
-        double secs = d * SecondsPer(unit);
-        var parts = new List<string>();
-        foreach (var u in new[] { "hours", "minutes", "seconds" })
-            if (Short(u) != Short(unit)) parts.Add($"{Num(secs / SecondsPer(u))} {Short(u)}");
-        return "= " + string.Join(" · ", parts);
-    }
 }

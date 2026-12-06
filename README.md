@@ -55,12 +55,12 @@ Notation **A/B/c**: A = arrival distribution, B = service distribution, c = numb
 | **G/G/1** | Kingman approximation | 1 |
 | **G/G/c** | Allen–Cunneen approximation | c |
 
-**Calculator outputs:** λ, μ, ρ (utilization), P₀, Pc, Ca², Cs², Lq, Wq, L, W.
+**Calculator outputs:** ρ (utilization), Lq, Wq, L, W, P₀, and Pc for multi-server models.
 If **ρ ≥ 1** the system is unstable. The page then explains why and suggests a fix
 (shorter service time, more servers, or a longer inter-arrival time).
 
 **Distributions you can choose:** Poisson / Exponential, Gamma, Uniform, Normal,
-Constant (deterministic), and General (mean & variance).
+and General (mean & variance).
 
 All formulas are written out in [formula.md](formula.md).
 
@@ -72,9 +72,11 @@ The simulator runs a **discrete-event simulation** for the same six models
 (M/M/1, M/M/c, M/G/1, M/G/c, G/G/1, G/G/c).
 
 How it works:
-1. **M arrivals:** it builds a **Poisson CDF lookup table** for λ. Each row of the table is one customer.
+1. **Poisson arrivals** (every M model, and G/G models when Poisson is chosen): it builds a
+   **Poisson CDF lookup table** for λ. Each row of the table is one customer.
    A random number picks the inter-arrival time from the table.
-2. **G arrivals:** inter-arrival times are drawn from the chosen distribution.
+2. **Other arrivals** (Gamma, Uniform, Normal, Mean & var): inter-arrival times are drawn from the
+   chosen distribution's formula, for the number of customers you enter.
 3. **Service times** are drawn from exponential (M) or the chosen distribution (G).
 4. Customers are served **FCFS** (first come, first served). You can turn on **priority**
    (1 = highest, 3 = lowest). It is non-preemptive, so a customer being served is never interrupted.
@@ -91,7 +93,7 @@ stability message based on the theoretical ρ.
 
 ```
 QueueApp/
-  Program.cs                      App startup + JSON API (POST /api/calculate)
+  Program.cs                      App startup
   Core/
     QueueCalculator.cs            ★ All analytical formulas (M/M/1 … G/G/c), Erlang C,
                                     stability check, input parsing

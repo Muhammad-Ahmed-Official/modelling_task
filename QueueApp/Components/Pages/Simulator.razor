@@ -1,8 +1,6 @@
 @page "/simulator"
 @inject SimState S
 
-@using Microsoft.AspNetCore.Components.Sections
-
 <PageTitle>Stochastic Simulation</PageTitle>
 
 <SectionContent SectionName="page-title">
@@ -37,7 +35,7 @@
                 </legend>
                 @if (QueueSimulator.MarkovArrivals(S.Model))
                 {
-                    @MarkovFields(S.Arrival, true)
+                    @MarkovFields(S.Arrival)
                 }
                 else
                 {
@@ -53,7 +51,7 @@
                 </legend>
                 @if (QueueSimulator.MarkovService(S.Model))
                 {
-                    @MarkovFields(S.Service, false)
+                    @MarkovFields(S.Service)
                 }
                 else
                 {
@@ -72,7 +70,7 @@
                     <input type="checkbox" @bind="S.Priority" />
                     <span>Assign priority to customers <span class="hint">(1 = highest, 3 = lowest)</span></span>
                 </label>
-                @if (!QueueSimulator.MarkovArrivals(S.Model))
+                @if (!PoissonArrivals)
                 {
                     <NumField Label="Number of customers" @bind-Value="S.Customers" Step="1" Invalid="Bad(CustomersValue is null)" />
                     <p class="hint">Inter-arrival and service times are drawn with the random-number formulas of the chosen
@@ -110,13 +108,17 @@
 
                 <Utilization Rho="m.Utilization" Label="@(multi ? "Utilization per server" : "Utilization")" />
 
-                @if (R.TheoryRho >= 1)
+                @if (R.TheoryRho >= 1 - QueueCalculator.Epsilon)
                 {
                     <p class="warn-chip">⚠ Theoretical ρ = @Ui.Num(R.TheoryRho) ≥ 1 — in the long run this queue is unstable and keeps growing.</p>
+                    <Suggestions Title="Suggestions to stabilize the system" Target="1" Lambda="TheoryLambda" Mu="TheoryMu"
+                                 Servers="TheoryServers" Unit="@u" Model="@R.Input.Model" />
                 }
                 else if (R.TheoryRho >= 0.8)
                 {
                     <p class="warn-chip">⚠ System is heavily loaded (ρ ≥ 0.8) — small changes in traffic cause long waits.</p>
+                    <Suggestions Title="Suggestions to bring utilization below 80%" Target="0.8" Lambda="TheoryLambda" Mu="TheoryMu"
+                                 Servers="TheoryServers" Unit="@u" Model="@R.Input.Model" />
                 }
                 else
                 {
@@ -233,6 +235,14 @@
     string? error;
     SimResult? R => S.Result;
 
+    // λ, μ and c behind the theoretical ρ (from the input means, in the simulation time unit), for the suggestions
+    double TheoryLambda => 1 / (R!.Input.Lambda ?? R.Input.Arrival!.Mean);
+    double TheoryMu => 1 / R!.Input.Service.Mean;
+    int TheoryServers => QueueSimulator.Multi(R!.Input.Model) ? R.Input.Servers : 1;
+
+    // Poisson arrivals (every M model, or Poisson chosen in G/G) use the lookup table; others use a formula
+    bool PoissonArrivals => QueueSimulator.MarkovArrivals(S.Model) || S.Arrival.Dist == "poisson";
+
     int? ServersValue => QueueForm.WholeNumber(S.Servers, 1, MaxServers);
     int? CustomersValue => QueueForm.WholeNumber(S.Customers, 1, QueueSimulator.MaxCustomers);
     bool Bad(bool bad) => S.Submitted && bad;
@@ -245,8 +255,6 @@
         error = null;
     }
 
-    static string F(double v) => QueueCalculator.Fmt(v);
-
     // RNs used for one draw: "0.1234" / "0.1234, 0.5678" / "5 RNs, ∏ = 0.0123"
     static string RnText(double[] r) =>
         r.Length == 0 ? "–"
@@ -256,7 +264,7 @@
     // ---------- input fragments ----------
 
     // M: mean time in the box's own unit
-    RenderFragment MarkovFields(SimDist d, bool arrival) => __builder =>
+    RenderFragment MarkovFields(SimDist d) => __builder =>
     {
         <div class="row-fields">
             <NumField Label="Mean Time" @bind-Value="d.Value" Invalid="Bad(QueueForm.Positive(d.Value) is null)" />
@@ -301,7 +309,7 @@
 
     // ---------- result fragments ----------
 
-    // Trace table (shown next to the Gantt chart, below the form/results)
+    // Trace table: one row per customer (its own section, above the Gantt chart)
     RenderFragment Trace(string u, bool multi, bool poisson, int n) => __builder =>
     {
     <details class="card log" open>
@@ -327,7 +335,6 @@
                         }
                         <th>Inter-arrival</th>
                         <th>Arrival</th>
-                        <th>RN (service)</th>
                         <th>Service</th>
                         <th>Start</th>
                         <th>End</th>
@@ -361,7 +368,6 @@
                             }
                             <td class="num">@Ui.Smart(c.InterArrival)</td>
                             <td>@Ui.Smart(c.Arrival)</td>
-                            <td class="muted-cell">@RnText(c.ServiceRns)</td>
                             <td>@Ui.Smart(c.Service)</td>
                             <td>@Ui.Smart(c.Start)</td>
                             <td>@Ui.Smart(c.End)</td>
@@ -387,7 +393,7 @@
         var rows = (prio ? R.Customers.OrderBy(c => c.Start).ThenBy(c => c.Server) : R.Customers.AsEnumerable())
                    .Take(GanttRows).ToList();
         double tMax = Math.Max(rows.Max(c => c.End), 1e-9);
-        double step = NiceStep(tMax);
+        double step = ChartMath.NiceStep(tMax, 10);
         string letter = u[..1];
         double Pc(double v) => v / tMax * 100;
         <details class="card log" open>
@@ -465,14 +471,6 @@
         return pts;
     }
 
-    // tick step of 1, 2 or 5 × 10ⁿ so that there are at most ~10 ticks
-    static double NiceStep(double max)
-    {
-        double raw = max / 10, p = Math.Pow(10, Math.Floor(Math.Log10(raw)));
-        foreach (var m in new[] { 1.0, 2, 5, 10 }) if (m * p >= raw) return m * p;
-        return 10 * p;
-    }
-
     // ---------- actions ----------
 
     void Reset()
@@ -502,7 +500,7 @@
 
         double? lambda = null;
         DistSpec? arrival = null;
-        if (QueueSimulator.MarkovArrivals(model))
+        if (PoissonArrivals)
         {
             if (QueueForm.Positive(S.Arrival.Value) is not { } v) return (null, "Arrival Process: the value must be greater than 0.");
             lambda = Ui.ConvertTime(v, S.Arrival.Unit, S.Unit); // mean inter-arrival of the Poisson lookup = λ
@@ -549,7 +547,7 @@
         string BadNeg(string field) => $"{who}: the {field} must be 0 or more.";
         switch (d.Dist)
         {
-            case "exponential" or "poisson":
+            case "exponential":
             {
                 if (QueueForm.Positive(d.Value) is not { } mean) return (null, BadPos("mean time"));
                 mean *= f;
@@ -584,8 +582,4 @@
             }
         }
     }
-
-    static double? Num(string s) =>
-        double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
-        && double.IsFinite(v) ? v : null;
 }

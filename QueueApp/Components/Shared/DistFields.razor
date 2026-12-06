@@ -6,7 +6,7 @@
 <fieldset class="card stack-sm">
     <legend>
         <Icon Name="@IconName" />
-        @Title @if (Symbol != "") { <span class="sym">@Symbol</span> }
+        @Title
     </legend>
 
     @if (Options is not null)
@@ -37,12 +37,6 @@
                 <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
             </div>
             break;
-        case "deterministic":
-            <div class="row-fields">
-                <NumField Label="Constant time" @bind-Value="D.Const" Invalid="Form.Bad(D.Const)" />
-                <UnitField Options="QueueForm.TimeUnits" @bind-Value="D.Unit" />
-            </div>
-            break;
         case "general":
             <div class="row-fields">
                 <NumField Label="Mean" @bind-Value="D.Mean" Invalid="Form.Bad(D.Mean)" />
@@ -64,7 +58,6 @@
     [Parameter, EditorRequired] public QueueForm Form { get; set; } = default!;
     [Parameter, EditorRequired] public DistState D { get; set; } = default!;
     [Parameter] public string Title { get; set; } = "";
-    [Parameter] public string Symbol { get; set; } = "";
     [Parameter] public string IconName { get; set; } = "";
     [Parameter] public string[]? Options { get; set; }
 }

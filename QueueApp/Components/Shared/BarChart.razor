@@ -5,8 +5,10 @@
     double pw = W - L - R, ph = H - T - B;
     int n = Values.Count;
     double max = Values.Count > 0 ? Values.Max(v => v.Value) : 0;
-    double step = ChartMath.NiceStep(Math.Max(max, 1e-9), 5);
-    double yMax = Math.Max(step, Math.Ceiling(max / step - 1e-9) * step);
+    // all values 0 (e.g. nobody waited): show a 0–1 scale instead of a near-zero one
+    double top = max > 0 ? max : 1;
+    double step = ChartMath.NiceStep(top, 5);
+    double yMax = Math.Max(step, Math.Ceiling(top / step - 1e-9) * step);
     double slot = n > 0 ? pw / n : pw;
     double gap = slot > 6 ? 2 : 0;
     double bw = Math.Clamp(slot - gap, 0.5, 26); // thin marks, centred in their slot
@@ -35,7 +37,7 @@
     </figcaption>
     <svg viewBox="0 0 @W @H" role="img" aria-label="@($"{Title}: average {Ui.Num(avg)} {Unit}")">
         @* recessive grid + y-axis labels *@
-        @for (double t = 0; t <= yMax + 1e-9; t += step)
+        @for (double t = 0; t <= yMax + step / 2; t += step)
         {
             <g>
                 <line class="c-grid" x1="@L" x2="@(W - R)" y1="@ChartMath.F(Y(t))" y2="@ChartMath.F(Y(t))" />
