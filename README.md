@@ -60,7 +60,8 @@ If **ρ ≥ 1** the system is unstable. The page then explains why and suggests 
 (shorter service time, more servers, or a longer inter-arrival time).
 
 **Distributions you can choose:** Poisson / Exponential, Gamma, Uniform, Normal,
-and General (mean & variance).
+and General (mean & variance). General is on the calculator only: its formulas need just the mean
+and variance, but a simulation needs a named distribution to draw random numbers.
 
 All formulas are written out in [formula.md](formula.md).
 
@@ -75,7 +76,7 @@ How it works:
 1. **Poisson arrivals** (every M model, and G/G models when Poisson is chosen): it builds a
    **Poisson CDF lookup table** for λ. Each row of the table is one customer.
    A random number picks the inter-arrival time from the table.
-2. **Other arrivals** (Gamma, Uniform, Normal, Mean & var): inter-arrival times are drawn from the
+2. **Other arrivals** (Gamma, Uniform, Normal): inter-arrival times are drawn from the
    chosen distribution's formula, for the number of customers you enter.
 3. **Service times** are drawn from exponential (M) or the chosen distribution (G).
 4. Customers are served **FCFS** (first come, first served). You can turn on **priority**
@@ -84,8 +85,7 @@ How it works:
    wait, end and server for each customer.
 
 **Simulator outputs:** a trace table for each customer, a Gantt chart of the servers,
-performance measures (averages of wait, time in system and utilization), and a
-stability message based on the theoretical ρ.
+and performance measures (averages of wait, time in system and utilization).
 
 ---
 

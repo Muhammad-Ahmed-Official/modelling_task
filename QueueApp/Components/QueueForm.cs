@@ -160,9 +160,10 @@ public class SimState
 {
     public static readonly (string Value, string Label)[] Models = QueueForm.Models;
 
-    /// General (G) distribution choices, the same as on the Queueing Model page.
-    public static readonly string[] GeneralArrival = ["poisson", "gamma", "uniform", "normal", "general"];
-    public static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "normal", "general"];
+    /// General (G) distribution choices: as on the Queueing Calculator page, but without "Mean & var",
+    /// because drawing random numbers needs a named distribution, not only a mean and a variance.
+    public static readonly string[] GeneralArrival = ["poisson", "gamma", "uniform", "normal"];
+    public static readonly string[] GeneralService = ["exponential", "gamma", "uniform", "normal"];
 
     /// The simulator draws gamma times as −θ·ln(RN₁·…·RNₖ), so k must be a whole number.
     public const int MaxShape = 100;
@@ -205,7 +206,7 @@ public class SimState
 public class SimDist(string dist)
 {
     public string Dist = dist;
-    public string Value = "", K = "", Theta = "", Min = "", Max = "", Mean = "", Sd = "", Var = "";
+    public string Value = "", K = "", Theta = "", Min = "", Max = "", Mean = "", Sd = "";
     /// Unit of the times typed in this box ("hour" | "minute" | "second"); converted to the simulation unit.
     public string Unit = "hour";
 }

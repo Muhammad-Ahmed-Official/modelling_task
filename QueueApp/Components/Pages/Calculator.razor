@@ -43,8 +43,9 @@
                 @if (m.Rho >= Target)
                 {
                     <p class="warn-chip">⚠ System is heavily loaded (ρ ≥ 0.8) — small changes in traffic cause long waits.</p>
-                    <Suggestions Title="Suggestions to bring utilization below 80%" Target="Target" Lambda="m.Lambda" Mu="m.Mu"
-                                 Servers="m.Servers" Unit="@tu" Model="@Form.Model" />
+                    <Suggestions Title="Suggestions to bring utilization below 80%" Target="Target" Rho="m.Rho"
+                                 MeanService="1 / m.Mu" MeanInterArrival="1 / m.Lambda" Servers="m.Servers"
+                                 Unit="@tu" Model="@Form.Model" />
                 }
                 else
                 {
@@ -101,8 +102,9 @@
                     <li>Lq, Wq, L and W cannot be calculated</li>
                 </ul>
 
-                <Suggestions Title="Suggestions to stabilize the system" Target="1" Lambda="u.Lambda" Mu="u.Mu"
-                             Servers="c" Unit="@tu" Model="@Form.Model" />
+                <Suggestions Title="Suggestions to stabilize the system" Target="1" Rho="u.Rho"
+                             MeanService="1 / u.Mu" MeanInterArrival="1 / u.Lambda" Servers="c"
+                             Unit="@tu" Model="@Form.Model" />
             </section>
 
         }

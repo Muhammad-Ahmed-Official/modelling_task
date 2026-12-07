@@ -1,19 +1,23 @@
-@* Ways to bring ρ = λ/(c·μ) below Target (0.8 = heavily loaded, 1 = unstable); any one of them is enough.
-   Used by the Queueing Calculator and the Simulator. *@
+@* Ways to bring the utilization Rho below Target (0.8 = heavily loaded, 1 = unstable); any one of them is enough.
+   Utilization grows with the service time and falls with the inter-arrival time and the number of servers,
+   so each suggestion scales the current input by Target / Rho.
+   Used by the Queueing Calculator (heavily loaded and unstable results). *@
 <h3>@Title</h3>
 <p class="hint">Apply any <strong>one</strong> of these and keep the other inputs as they are.</p>
 <ul>
-    <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(Target * Servers / Lambda) @Unit</li>
-    <li><strong>Add more servers:</strong> number of servers c ≥ @(Math.Floor(Lambda / (Target * Mu) + QueueCalculator.Epsilon) + 1),
-        same service time (@Ui.Num(1 / Mu) @Unit)@if (MultiModel is { } mm) {<text>, switch the model to @mm</text>}</li>
-    <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(1 / (Target * Servers * Mu)) @Unit</li>
+    <li><strong>Shorten the service time:</strong> mean service time &lt; @Ui.Num(MeanService * Target / Rho) @Unit</li>
+    <li><strong>Add more servers:</strong> number of servers c ≥ @(Math.Floor(Servers * Rho / Target + QueueCalculator.Epsilon) + 1),
+        same service time (@Ui.Num(MeanService) @Unit)@if (MultiModel is { } mm) {<text>, switch the model to @mm</text>}</li>
+    <li><strong>Lengthen the arrival time:</strong> mean inter-arrival time &gt; @Ui.Num(MeanInterArrival * Rho / Target) @Unit</li>
 </ul>
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = "";
-    /// Arrival rate λ and service rate μ, per time unit.
-    [Parameter, EditorRequired] public double Lambda { get; set; }
-    [Parameter, EditorRequired] public double Mu { get; set; }
+    /// Current utilization per server.
+    [Parameter, EditorRequired] public double Rho { get; set; }
+    /// Current mean service time and mean inter-arrival time, in Unit.
+    [Parameter, EditorRequired] public double MeanService { get; set; }
+    [Parameter, EditorRequired] public double MeanInterArrival { get; set; }
     [Parameter] public int Servers { get; set; } = 1;
     [Parameter] public double Target { get; set; } = 1;
     /// Short time unit shown after each time, e.g. "hr".

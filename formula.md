@@ -131,7 +131,6 @@ Uniform(a, b)                  : X = a + (b − a)·RN
 Normal(μ, σ)  (Box–Muller)     : Z = √(−2·ln RN₁) · cos(2π·RN₂),  X = μ + σ·Z
                                  (drawn again while X ≤ 0;  σ = 0 → X = μ)
 Gamma(k, θ), k a whole number  : X = −θ · ln(RN₁ · RN₂ · … · RNₖ)
-Mean & variance (general)      : Normal with σ = √variance
 ```
 
 Round times (if selected): inter-arrival = round(X), service = max(1, round(X)).

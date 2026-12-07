@@ -108,23 +108,6 @@
 
                 <Utilization Rho="m.Utilization" Label="@(multi ? "Utilization per server" : "Utilization")" />
 
-                @if (R.TheoryRho >= 1 - QueueCalculator.Epsilon)
-                {
-                    <p class="warn-chip">⚠ Theoretical ρ = @Ui.Num(R.TheoryRho) ≥ 1 — in the long run this queue is unstable and keeps growing.</p>
-                    <Suggestions Title="Suggestions to stabilize the system" Target="1" Lambda="TheoryLambda" Mu="TheoryMu"
-                                 Servers="TheoryServers" Unit="@u" Model="@R.Input.Model" />
-                }
-                else if (R.TheoryRho >= 0.8)
-                {
-                    <p class="warn-chip">⚠ System is heavily loaded (ρ ≥ 0.8) — small changes in traffic cause long waits.</p>
-                    <Suggestions Title="Suggestions to bring utilization below 80%" Target="0.8" Lambda="TheoryLambda" Mu="TheoryMu"
-                                 Servers="TheoryServers" Unit="@u" Model="@R.Input.Model" />
-                }
-                else
-                {
-                    <p class="hint">✓ System is stable (theoretical ρ = @Ui.Num(R.TheoryRho))</p>
-                }
-
                 <div class="groups">
                     <div>
                         <h3>In the waiting line</h3>
@@ -235,11 +218,6 @@
     string? error;
     SimResult? R => S.Result;
 
-    // λ, μ and c behind the theoretical ρ (from the input means, in the simulation time unit), for the suggestions
-    double TheoryLambda => 1 / (R!.Input.Lambda ?? R.Input.Arrival!.Mean);
-    double TheoryMu => 1 / R!.Input.Service.Mean;
-    int TheoryServers => QueueSimulator.Multi(R!.Input.Model) ? R.Input.Servers : 1;
-
     // Poisson arrivals (every M model, or Poisson chosen in G/G) use the lookup table; others use a formula
     bool PoissonArrivals => QueueSimulator.MarkovArrivals(S.Model) || S.Arrival.Dist == "poisson";
 
@@ -297,10 +275,6 @@
                 case "normal":
                     <NumField Label="Mean" @bind-Value="d.Mean" Invalid="Bad(QueueForm.Positive(d.Mean) is null)" />
                     <NumField Label="Std dev σ" @bind-Value="d.Sd" Invalid="Bad(QueueForm.NonNegative(d.Sd) is null)" />
-                    break;
-                default:
-                    <NumField Label="Mean" @bind-Value="d.Mean" Invalid="Bad(QueueForm.Positive(d.Mean) is null)" />
-                    <NumField Label="Variance σ²" @bind-Value="d.Var" Invalid="Bad(QueueForm.NonNegative(d.Var) is null)" />
                     break;
             }
             <UnitField Options="QueueForm.TimeUnits" @bind-Value="d.Unit" />
@@ -568,17 +542,11 @@
                 a *= f; b *= f;
                 return (new DistSpec(DistKind.Uniform, (a + b) / 2, (b - a) * (b - a) / 12, Min: a, Max: b), null);
             }
-            case "normal":
+            default: // normal
             {
                 if (QueueForm.Positive(d.Mean) is not { } mean) return (null, BadPos("mean"));
                 if (QueueForm.NonNegative(d.Sd) is not { } sd) return (null, BadNeg("standard deviation σ"));
                 return (new DistSpec(DistKind.Normal, mean * f, sd * f * sd * f), null);
-            }
-            default: // general: mean & variance
-            {
-                if (QueueForm.Positive(d.Mean) is not { } mean) return (null, BadPos("mean"));
-                if (QueueForm.NonNegative(d.Var) is not { } v) return (null, BadNeg("variance σ²"));
-                return (new DistSpec(DistKind.General, mean * f, v * f * f), null);
             }
         }
     }

@@ -24,7 +24,7 @@ public record Metrics(double Lambda, double Mu, double Rho, int Servers = 1,
 /// Thrown for invalid input; message is shown to the user.
 public class InputException(string message) : Exception(message);
 
-/// General = any distribution given only by its mean and variance (simulated as a normal distribution).
+/// General = any distribution given only by its mean and variance (Queueing Calculator only).
 public enum DistKind { Exponential, Gamma, Uniform, Normal, General }
 
 /// A parsed distribution. In the calculator all times are in minutes;

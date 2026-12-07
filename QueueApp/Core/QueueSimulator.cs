@@ -5,7 +5,7 @@
 //             One customer is simulated per row of that table.
 //             Each inter-arrival time is the k whose [lookup, cumulative) interval holds a
 //             uniform random number. The first customer arrives at time 0.
-// Other arrivals (Gamma, Uniform, Normal, Mean & var in G/G models): inter-arrival times are drawn
+// Other arrivals (Gamma, Uniform, Normal in G/G models): inter-arrival times are drawn
 //             from the chosen distribution for the requested number of customers.
 // Service:    Exponential (M) or the chosen general distribution (G).
 //
@@ -51,9 +51,7 @@ public record SimMeasures(
 public record SimInput(string Model, int Servers, string Unit, double? Lambda, DistSpec? Arrival,
     DistSpec Service, int Customers, int Seed, bool Round, bool Priority = false);
 
-public record SimResult(
-    SimInput Input, string ModelName, List<SimCustomer> Customers, SimMeasures Sim,
-    double TheoryRho);
+public record SimResult(SimInput Input, string ModelName, List<SimCustomer> Customers, SimMeasures Sim);
 
 public static class QueueSimulator
 {
@@ -105,13 +103,7 @@ public static class QueueSimulator
         // ---- 2. serve them: FCFS, or by priority when priorities are assigned ----
         var list = inp.Priority ? ServeByPriority(draws, c) : ServeFcfs(draws, c);
 
-        var sim = Measure(list, c);
-
-        // ---- theoretical utilization ρ = λ/(c·μ) from the input means, for the stable/unstable message ----
-        double meanA = inp.Lambda ?? inp.Arrival!.Mean;
-        double theoryRho = (1 / meanA) / (c / inp.Service.Mean);
-
-        return new SimResult(inp, QueueCalculator.ModelName(inp.Model, c), list, sim, theoryRho);
+        return new SimResult(inp, QueueCalculator.ModelName(inp.Model, c), list, Measure(list, c));
     }
 
     // FCFS: in arrival order, to the lowest-numbered idle server, otherwise the one that frees up first
@@ -229,7 +221,7 @@ public static class QueueSimulator
     {
         DistKind.Exponential => -d.Mean * Math.Log(Rn(r, rns)),
         DistKind.Uniform => d.Min + (d.Max - d.Min) * Rn(r, rns),
-        DistKind.Normal or DistKind.General => NormalVariate(d.Mean, Math.Sqrt(d.Var), r, rns),
+        DistKind.Normal => NormalVariate(d.Mean, Math.Sqrt(d.Var), r, rns),
         DistKind.Gamma => GammaVariate(d.K, d.Theta, r, rns),
         _ => throw new ArgumentOutOfRangeException(nameof(d), d.Kind, "unknown distribution"),
     };
