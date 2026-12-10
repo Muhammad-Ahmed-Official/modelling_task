@@ -67,7 +67,7 @@ public static class QueueCalculator
     static double MinutesPerUnit(int u) => u switch { 1 => 60.0, 2 => 1.0, _ => 1.0 / 60.0 };
     static string UnitName(int u) => u switch { 1 => "hours", 2 => "minutes", _ => "seconds" };
 
-\    static (double P0, double Pc) ErlangC(double a, int c)
+    static (double P0, double Pc) ErlangC(double a, int c)
     {
         double sum = 0, term = 1; 
         for (int n = 0; n < c; n++) { sum += term; term *= a / (n + 1); }
