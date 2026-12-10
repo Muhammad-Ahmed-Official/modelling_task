@@ -1,36 +1,7 @@
-﻿// Stochastic (discrete-event) simulation of a FCFS or priority queue with c identical servers.
-//
-// Poisson arrivals (every M model, and G/G models when Poisson is chosen): a Poisson CDF lookup
-//             table is built for λ (k = 0, 1, 2 … until the cumulative probability reaches 0.99999).
-//             One customer is simulated per row of that table.
-//             Each inter-arrival time is the k whose [lookup, cumulative) interval holds a
-//             uniform random number. The first customer arrives at time 0.
-// Other arrivals (Gamma, Uniform, Normal in G/G models): inter-arrival times are drawn
-//             from the chosen distribution for the requested number of customers.
-// Service:    Exponential (M) or the chosen general distribution (G).
-//
-// Random variates (RN = uniform random number in (0, 1]):
-//   Exponential  X = −μ·ln(RN)                         (μ = mean time)
-//   Uniform      X = a + (b − a)·RN
-//   Normal       Z = √(−2·ln RN₁)·cos(2π·RN₂),  X = μ + σ·Z   (re-drawn while X ≤ 0)
-//   Gamma        X = −(1/β)·ln(RN₁·RN₂·…·RNₖ)        (β = 1/θ, k a whole number)
-//   Mean & var   drawn as a Normal with that mean and σ = √variance
-//
-// Priority (optional): each customer gets priority = (int)(3·R) + 1, i.e. 1, 2 or 3 (1 = highest).
-//             A free server takes the waiting customer with the smallest priority number, ties
-//             by arrival time. Non-preemptive: a customer in service is never interrupted.
-//             Without priority the queue is FCFS.
-//
-// All times are in the simulation time unit (the unit chosen on the page).
+﻿namespace QueueApp.Core;
 
-namespace QueueApp.Core;
-
-/// One row of the Poisson CDF lookup table.
-/// Lookup = lower end of the random-number interval (previous cumulative + 0.00001, 0 for k = 0).
 public record PoissonRow(int K, double Cum, double Lookup);
 
-/// One simulated customer (times in the simulation unit).
-/// IdleFrom = when the chosen server became free; the server is idle from IdleFrom to Start.
 public record SimCustomer(int Id, PoissonRow? Row, double InterArrival, double Arrival,
     double Service, double Start, double End, int Server, double IdleFrom,
     double[] ArrivalRns, int Priority = 0)
@@ -40,14 +11,11 @@ public record SimCustomer(int Id, PoissonRow? Row, double InterArrival, double A
     public double Turnaround => End - Arrival;    // time in system
 }
 
-/// Simulated performance measures.
 public record SimMeasures(
     double AvgInterArrival, double AvgService, double AvgWait, double AvgResponse, double AvgTurnaround,
     double Lq, double L, double Utilization, double[] ServerUtilization,
     int Waited, double MaxWait, int MaxQueue, double TotalTime);
 
-/// Validated simulator input. Model: MM1, MMC, MG1, MGC, GG1, GGC.
-/// For Poisson arrivals, Lambda is the Poisson lookup parameter and Arrival is null.
 public record SimInput(string Model, int Servers, string Unit, double? Lambda, DistSpec? Arrival,
     DistSpec Service, int Customers, int Seed, bool Round, bool Priority = false);
 
