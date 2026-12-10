@@ -227,6 +227,7 @@ h2 { margin: 0; font-family: Mulish, sans-serif; font-size: 1.125rem; font-weigh
 .g-lbl small { font-size: 0.6875rem; font-weight: 400; color: var(--hint); }
 .g-track { position: relative; height: 1.25rem; border-radius: 0.375rem; background: var(--field-bg); border: 1px solid var(--border); }
 .g-idle { position: absolute; top: 0; bottom: 0; border-radius: 0.375rem; background: #dfe4dd; }
+.g-preempt { position: absolute; top: 0.3rem; bottom: 0.3rem; border: 1.5px dashed #b23b3b; border-radius: 0.25rem; }
 .g-bar { position: absolute; top: 0; bottom: 0; border-radius: 0.375rem; display: grid; place-items: center; overflow: hidden; font-size: 0.6875rem; font-weight: 600; color: #fff; }
 .g-bar span { white-space: nowrap; }
 .g-end { font-size: 0.75rem; color: var(--hint); font-variant-numeric: tabular-nums; }
@@ -242,6 +243,7 @@ h2 { margin: 0; font-family: Mulish, sans-serif; font-size: 1.125rem; font-weigh
 .prio-chip.p2 { background: #c59b27; color: #2b2100; }
 .prio-chip.p3 { background: #7c4dbd; }
 .g-legend i.idle { background: #dfe4dd; border: 1px solid var(--border); }
+.g-legend i.preempt { border: 1.5px dashed #b23b3b; }
 
 /* simulator: full-width sections under the form/results (charts, trace table, Gantt chart) */
 .sim-section { margin-top: 1.5rem; }

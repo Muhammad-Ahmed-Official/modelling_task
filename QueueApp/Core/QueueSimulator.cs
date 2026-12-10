@@ -2,13 +2,31 @@
 
 public record PoissonRow(int K, double Cum, double Lookup);
 
+/// One uninterrupted stretch of service on one server.
+public record Segment(double Start, double End, int Server);
+
 public record SimCustomer(int Id, PoissonRow? Row, double InterArrival, double Arrival,
     double Service, double Start, double End, int Server, double IdleFrom,
-    double[] ArrivalRns, int Priority = 0)
+    double[] ArrivalRns, int Priority = 0, Segment[]? Segments = null)
 {
-    public double Wait => Start - Arrival;        // time in queue
-    public double Response => Start - Arrival;    // arrival -> first service (non-preemptive)
-    public double Turnaround => End - Arrival;    // time in system
+    /// Service stretches in time order (more than one when the customer was preempted).
+    public Segment[] Parts => Segments is { Length: > 0 } ? Segments : [new(Start, End, Server)];
+    public bool Interrupted => Parts.Length > 1;
+
+    public double Wait => End - Arrival - Service;   // all time in the line (before and between service stretches)
+    public double Response => Start - Arrival;       // arrival -> first moment of service
+    public double Turnaround => End - Arrival;       // time in system
+
+    /// Periods spent waiting in the line: arrival -> first service, and every gap after a preemption.
+    public IEnumerable<(double From, double To)> WaitIntervals()
+    {
+        double from = Arrival;
+        foreach (var p in Parts)
+        {
+            if (p.Start - from > 1e-9) yield return (from, p.Start);
+            from = p.End;
+        }
+    }
 }
 
 public record SimMeasures(
@@ -68,7 +86,7 @@ public static class QueueSimulator
                 ia, clock, sv, 0, 0, 0, 0, aRns.ToArray(), priority));
         }
 
-        // ---- 2. serve them: FCFS, or by priority when priorities are assigned ----
+        // ---- 2. serve them: FCFS, or by preemptive priority when priorities are assigned ----
         var list = inp.Priority ? ServeByPriority(draws, c) : ServeFcfs(draws, c);
 
         return new SimResult(inp, QueueCalculator.ModelName(inp.Model, c), list, Measure(list, c));
@@ -91,31 +109,96 @@ public static class QueueSimulator
         return list;
     }
 
-    // Non-preemptive priority: each time a server is free, it takes the waiting customer with the
-    // smallest priority number (1 = highest); ties go to the earlier arrival.
+    // Preemptive priority (1 = highest). At every arrival and every service completion:
+    //  - the best waiting customer (smallest priority number, then earlier arrival) takes a free server
+    //    (the lowest-numbered one);
+    //  - if every server is busy and that customer outranks the lowest-priority customer in service,
+    //    that service is interrupted: the interrupted customer goes back to the line with the time it
+    //    still needs, and the higher-priority customer starts at once on the freed server.
     static List<SimCustomer> ServeByPriority(List<SimCustomer> draws, int c)
     {
-        var freeAt = new double[c];
-        var done = new SimCustomer[draws.Count];
-        var waiting = new List<SimCustomer>();
-        int next = 0; // next customer (in arrival order) not yet in the line
-        double now = 0; // time of the previous decision; decisions never go back in time
-        for (int served = 0; served < draws.Count; served++)
+        const double eps = 1e-9;
+        int n = draws.Count;
+        var remaining = draws.Select(d => d.Service).ToArray();  // service still needed
+        var segs = Enumerable.Range(0, n).Select(_ => new List<Segment>()).ToArray();
+        var idleFrom = new double[n];
+        var onServer = Enumerable.Repeat(-1, c).ToArray();       // customer on each server, -1 = idle
+        var segStart = new double[c];                             // when the current stretch began
+        var idleSince = new double[c];                            // when each server last became idle
+        var waiting = new List<int>();
+        var done = new SimCustomer[n];
+        int next = 0, finished = 0;
+
+        // order of service: priority, then arrival, then id (< 0 means a goes before b)
+        int Rank(int a, int b) =>
+            draws[a].Priority != draws[b].Priority ? draws[a].Priority.CompareTo(draws[b].Priority)
+            : draws[a].Arrival != draws[b].Arrival ? draws[a].Arrival.CompareTo(draws[b].Arrival)
+            : a.CompareTo(b);
+
+        void Begin(int s, int i, double t)
         {
-            // next decision: when a server is free (and not before the previous decision, because the
-            // waiting line already holds customers who arrived up to then)
-            double t = Math.Max(now, freeAt.Min());
-            if (waiting.Count == 0) t = Math.Max(t, draws[next].Arrival); // nobody waiting: wait for the next arrival
-            now = t;
-            while (next < draws.Count && draws[next].Arrival <= t + 1e-12) waiting.Add(draws[next++]);
+            if (segs[i].Count == 0) idleFrom[i] = idleSince[s];
+            onServer[s] = i; segStart[s] = t;
+        }
 
-            var pick = waiting.OrderBy(x => x.Priority).ThenBy(x => x.Arrival).ThenBy(x => x.Id).First();
-            waiting.Remove(pick);
+        void Stop(int s, double t) // end the current stretch on server s
+        {
+            int i = onServer[s];
+            if (t - segStart[s] > 1e-12) segs[i].Add(new Segment(segStart[s], t, s + 1));
+            remaining[i] -= t - segStart[s];
+            onServer[s] = -1; idleSince[s] = t;
+        }
 
-            int s = 0;
-            for (int k = 0; k < c; k++) if (freeAt[k] <= t + 1e-12) { s = k; break; }
-            done[pick.Id - 1] = pick with { Start = t, End = t + pick.Service, Server = s + 1, IdleFrom = freeAt[s] };
-            freeAt[s] = t + pick.Service;
+        while (finished < n)
+        {
+            // next event: the earliest service completion or arrival
+            double tC = double.PositiveInfinity;
+            for (int s = 0; s < c; s++)
+                if (onServer[s] >= 0) tC = Math.Min(tC, segStart[s] + remaining[onServer[s]]);
+            double tA = next < n ? draws[next].Arrival : double.PositiveInfinity;
+            double t = Math.Min(tC, tA);
+
+            // every completion at time t
+            for (int s = 0; s < c; s++)
+            {
+                int i = onServer[s];
+                if (i < 0 || segStart[s] + remaining[i] > t + eps) continue;
+                Stop(s, t);
+                var p = segs[i];
+                done[i] = draws[i] with
+                {
+                    Start = p[0].Start, End = t, Server = p[0].Server, IdleFrom = idleFrom[i], Segments = [.. p],
+                };
+                finished++;
+            }
+            // every arrival at time t
+            while (next < n && draws[next].Arrival <= t + eps) waiting.Add(next++);
+
+            // hand out servers, preempting where a waiting customer outranks one in service
+            while (waiting.Count > 0)
+            {
+                int best = waiting[0];
+                foreach (var w in waiting) if (Rank(w, best) < 0) best = w;
+
+                int free = Array.IndexOf(onServer, -1);
+                if (free >= 0)
+                {
+                    waiting.Remove(best);
+                    Begin(free, best, t);
+                    continue;
+                }
+
+                // every server busy: the lowest-ranked customer in service is the one to interrupt
+                int victim = 0;
+                for (int s = 1; s < c; s++) if (Rank(onServer[s], onServer[victim]) > 0) victim = s;
+                if (draws[best].Priority >= draws[onServer[victim]].Priority) break; // nobody outranked
+
+                int bumped = onServer[victim];
+                Stop(victim, t);
+                waiting.Remove(best);
+                waiting.Add(bumped);
+                Begin(victim, best, t);
+            }
         }
         return [.. done];
     }
@@ -156,15 +239,15 @@ public static class QueueSimulator
         foreach (var x in c)
         {
             sIa += x.InterArrival; sSv += x.Service; sW += x.Wait; sR += x.Response; sTa += x.Turnaround;
-            busy[x.Server - 1] += x.Service;
+            foreach (var p in x.Parts) busy[p.Server - 1] += p.End - p.Start;
             if (x.Wait > 1e-9) waited++;
             maxW = Math.Max(maxW, x.Wait);
         }
 
-        // longest waiting line: +1 when a waiting customer arrives, -1 when they start service
+        // longest waiting line: +1 when a customer starts waiting, -1 when they (re)start service
         var ev = new List<(double T, int D)>();
         foreach (var x in c)
-            if (x.Wait > 1e-9) { ev.Add((x.Arrival, +1)); ev.Add((x.Start, -1)); }
+            foreach (var (from, to) in x.WaitIntervals()) { ev.Add((from, +1)); ev.Add((to, -1)); }
         ev.Sort((a, b) => a.T != b.T ? a.T.CompareTo(b.T) : a.D.CompareTo(b.D));
         int q = 0, maxQ = 0;
         foreach (var e in ev) { q += e.D; maxQ = Math.Max(maxQ, q); }

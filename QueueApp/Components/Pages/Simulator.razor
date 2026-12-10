@@ -350,7 +350,7 @@
                             <td>@Ui.Smart(c.Response)</td>
                             @if (multi)
                             {
-                                <td>@c.Server</td>
+                                <td>@ServersText(c)</td>
                             }
                         </tr>
                     }
@@ -377,19 +377,27 @@
                 {
                     var color = prio ? PrioColors[c.Priority - 1] : Palette[(c.Id - 1) % Palette.Length];
                     var idle = c.Start - c.IdleFrom;
-                    var w = Pc(c.Service);
-                    var tip = $"C{c.Id}{(prio ? $" (priority {c.Priority})" : "")}: arrives {Ui.Smart(c.Arrival)}, starts {Ui.Smart(c.Start)}, ends {Ui.Smart(c.End)}"
-                              + (multi ? $" on server {c.Server}" : "");
+                    var tip = $"C{c.Id}{(prio ? $" (priority {c.Priority})" : "")}: arrives {Ui.Smart(c.Arrival)}, "
+                              + (c.Interrupted ? $"served {PartsText(c, multi)} (interrupted)"
+                                               : $"starts {Ui.Smart(c.Start)}, ends {Ui.Smart(c.End)}" + (multi ? $" on server {c.Server}" : ""));
                     <div class="g-row" title="@tip">
-                        <span class="g-lbl">C@(c.Id)@if (prio) {<small>P@(c.Priority)</small>}@if (multi) {<small>Server @(c.Server)</small>}</span>
+                        <span class="g-lbl">C@(c.Id)@if (prio) {<small>P@(c.Priority)</small>}@if (multi) {<small>Server @ServersText(c)</small>}</span>
                         <div class="g-track">
                             @if (idle > 1e-9)
                             {
                                 <div class="g-idle" style="left:@Ui.Css(Pc(c.IdleFrom))%;width:@Ui.Css(Pc(idle))%"></div>
                             }
-                            <div class="g-bar @(prio ? $"p{c.Priority}" : "")" style="left:@Ui.Css(Pc(c.Start))%;width:@Ui.Css(Math.Max(w, 0.4))%;background:@color">
-                                @if (w >= 3.5) { <span>@Ui.Smart(c.Service)@letter</span> }
-                            </div>
+                            @foreach (var (from, to) in c.Interrupted ? c.WaitIntervals().Skip(c.Start - c.Arrival > 1e-9 ? 1 : 0) : [])
+                            {
+                                <div class="g-preempt" style="left:@Ui.Css(Pc(from))%;width:@Ui.Css(Pc(to - from))%"></div>
+                            }
+                            @foreach (var p in c.Parts)
+                            {
+                                var w = Pc(p.End - p.Start);
+                                <div class="g-bar @(prio ? $"p{c.Priority}" : "")" style="left:@Ui.Css(Pc(p.Start))%;width:@Ui.Css(Math.Max(w, 0.4))%;background:@color">
+                                    @if (w >= 3.5) { <span>@Ui.Smart(p.End - p.Start)@letter</span> }
+                                </div>
+                            }
                         </div>
                         <span class="g-end">@Ui.Smart(c.End)</span>
                     </div>
@@ -413,8 +421,7 @@
                     {
                         <span><i style="background:@PrioColors[p - 1]"></i>P@(p) · @PrioName(p) priority</span>
                     }
-                    <span class="hint">Bar label = service time</span>
-                }
+                    <span><i class="preempt"></i>Interrupted (back in line)</span>                }
                 else
                 {
                     <span><i style="background:var(--accent)"></i>Being served (bar label = service time)</span>
@@ -427,12 +434,20 @@
         </details>
     };
 
-    // Number waiting in line over time: +1 when a customer who must wait arrives, −1 when they start service.
+    // servers a customer used, in order: "2" or "1→2" after a preemption
+    static string ServersText(SimCustomer c) =>
+        string.Join("→", c.Parts.Select(p => p.Server).Aggregate(new List<int>(), (l, s) => { if (l.Count == 0 || l[^1] != s) l.Add(s); return l; }));
+
+    // service stretches: "0–2, 5–9" (with the server when there are several)
+    static string PartsText(SimCustomer c, bool multi) =>
+        string.Join(", ", c.Parts.Select(p => $"{Ui.Smart(p.Start)}–{Ui.Smart(p.End)}" + (multi ? $" (S{p.Server})" : "")));
+
+    // Number waiting in line over time: +1 when a customer starts waiting, −1 when they (re)start service.
     List<(double T, int Q)> QueueSteps()
     {
         var ev = new List<(double T, int D)>();
         foreach (var c in R!.Customers)
-            if (c.Wait > 1e-9) { ev.Add((c.Arrival, +1)); ev.Add((c.Start, -1)); }
+            foreach (var (from, to) in c.WaitIntervals()) { ev.Add((from, +1)); ev.Add((to, -1)); }
         ev.Sort((a, b) => a.T != b.T ? a.T.CompareTo(b.T) : a.D.CompareTo(b.D));
         var pts = new List<(double T, int Q)> { (0, 0) };
         int q = 0;
